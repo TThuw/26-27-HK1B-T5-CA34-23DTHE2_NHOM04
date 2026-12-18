@@ -1,8 +1,170 @@
 package vn.edu.hutech.groupchat.server;
 
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.net.SocketException;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+
 public class ChatServer {
 
+    private static final Logger LOGGER =
+            Logger.getLogger(ChatServer.class.getName());
+
+    private static final int DEFAULT_PORT = 5000;
+
+    private final ServerSocket serverSocket;
+
+    private final ExecutorService executor =
+            Executors.newCachedThreadPool();
+
+    private final Set<ClientHandler> activeClients =
+            ConcurrentHashMap.newKeySet();
+
+    private final UserManager userManager = new UserManager();
+
+    private final RequestRouter router =
+            new RequestRouter(userManager);
+
+    private volatile boolean closed = false;
+
+    ChatServer(int port) throws IOException {
+        serverSocket = new ServerSocket();
+
+        try {
+            serverSocket.bind(
+                    new InetSocketAddress("0.0.0.0", port)
+            );
+        } catch (IOException | RuntimeException ex) {
+            try {
+                serverSocket.close();
+            } catch (IOException closeError) {
+                ex.addSuppressed(closeError);
+            }
+            throw ex;
+        }
+    }
+
+    int port() {
+        return serverSocket.getLocalPort();
+    }
+
+    void serve() throws IOException {
+        LOGGER.info("TCP Server đang chạy tại cổng " + port());
+
+        LOGGER.info("Chế độ MT02: kết nối TCP và đăng nhập");
+
+        while (!closed) {
+            Socket socket;
+
+            try {
+                socket = serverSocket.accept();
+            } catch (SocketException ex) {
+                if (closed) {
+                    break;
+                }
+                throw ex;
+            }
+
+            synchronized (this) {
+                if (closed) {
+                    socket.close();
+                    break;
+                }
+
+                ClientHandler handler =
+                        new ClientHandler(socket, router);
+
+                activeClients.add(handler);
+
+                try {
+                    executor.execute(() -> {
+                        try {
+                            handler.run();
+                        } finally {
+                            activeClients.remove(handler);
+                        }
+                    });
+                } catch (RuntimeException ex) {
+                    activeClients.remove(handler);
+                    handler.closeConnection();
+                    throw ex;
+                }
+            }
+        }
+    }
+
+    synchronized void close() {
+        if (closed) {
+            return;
+        }
+
+        closed = true;
+
+        try {
+            serverSocket.close();
+        } catch (IOException ex) {
+            LOGGER.log(Level.WARNING,
+                    "Không thể đóng ServerSocket", ex);
+        }
+
+        for (ClientHandler handler : activeClients) {
+            handler.closeConnection();
+        }
+
+        executor.shutdownNow();
+
+        LOGGER.info("TCP Server đã dừng");
+    }
+
     public static void main(String[] args) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        int port = DEFAULT_PORT;
+
+        if (args.length > 0) {
+            try {
+                port = Integer.parseInt(args[0]);
+
+                if (port < 1 || port > 65535) {
+                    throw new IllegalArgumentException();
+                }
+
+            } catch (IllegalArgumentException ex) {
+                LOGGER.severe("Cổng TCP không hợp lệ");
+                return;
+            }
+        }
+
+        try {
+            ChatServer server = new ChatServer(port);
+
+            Thread shutdownHook = new Thread(
+                    server::close, "server-shutdown"
+            );
+
+            Runtime.getRuntime().addShutdownHook(shutdownHook);
+
+            try {
+                server.serve();
+            } finally {
+                server.close();
+
+                try {
+                    Runtime.getRuntime()
+                            .removeShutdownHook(shutdownHook);
+                } catch (IllegalStateException ignored) {
+                    // JVM đang trong quá trình tắt.
+                }
+            }
+
+        } catch (IOException ex) {
+            LOGGER.log(Level.SEVERE,
+                    "Không thể vận hành TCP Server", ex);
+        }
     }
 }
