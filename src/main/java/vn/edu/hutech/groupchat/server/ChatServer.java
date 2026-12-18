@@ -11,6 +11,10 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.io.UnsupportedEncodingException;
+import java.nio.charset.StandardCharsets;
+import java.util.logging.ConsoleHandler;
+import java.util.logging.Handler;
 
 public class ChatServer {
 
@@ -122,8 +126,22 @@ public class ChatServer {
 
         LOGGER.info("TCP Server đã dừng");
     }
+    
+    private static void configureConsoleEncoding() {
+        for (Handler handler : Logger.getLogger("").getHandlers()) {
+            if (handler instanceof ConsoleHandler) {
+                try {
+                    handler.setEncoding(StandardCharsets.UTF_8.name());
+                } catch (UnsupportedEncodingException ex) {
+                    throw new IllegalStateException(ex);
+                }
+            }
+        }
+    }
 
     public static void main(String[] args) {
+        configureConsoleEncoding();
+
         int port = DEFAULT_PORT;
 
         if (args.length > 0) {
