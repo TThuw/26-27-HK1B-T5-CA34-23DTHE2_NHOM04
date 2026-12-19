@@ -5,11 +5,14 @@ import vn.edu.hutech.groupchat.common.Protocol;
 import vn.edu.hutech.groupchat.common.WireMessage;
 
 import javax.swing.SwingUtilities;
+import javax.swing.Timer;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
 
 public class ClientController {
+
+    private static final int LOGIN_TIMEOUT_MS = 5000;
 
     private volatile ChatClient client;
 
@@ -17,6 +20,8 @@ public class ClientController {
     private RoomListFrame roomListFrame;
 
     private String nickname;
+
+    private Timer loginTimer;
 
     private final Map<String, String> pending =
             new HashMap<>();
@@ -54,6 +59,8 @@ public class ClientController {
             request = Protocol.request("LOGIN", data);
 
         } catch (RuntimeException e) {
+
+            loginFrame.setBusy(false);
 
             loginFrame.showError(
                     "Protocol chưa sẵn sàng: "
@@ -107,6 +114,14 @@ public class ClientController {
                     );
                 }
 
+                // Bắt đầu chờ phản hồi đăng nhập.
+                SwingUtilities.invokeLater(() ->
+                        startLoginTimeout(
+                                candidate,
+                                request.requestId()
+                        )
+                );
+
             } catch (IOException | RuntimeException e) {
 
                 candidate.close();
@@ -126,6 +141,48 @@ public class ClientController {
         worker.start();
     }
 
+    // Xử lý trường hợp Server không phản hồi LOGIN.
+    private void startLoginTimeout(
+            ChatClient source,
+            String requestId
+    ) {
+
+        if (client != source
+                || !"LOGIN".equals(pending.get(requestId))) {
+            return;
+        }
+
+        stopLoginTimeout();
+
+        loginTimer = new Timer(LOGIN_TIMEOUT_MS, e -> {
+
+            if (client == source
+                    && "LOGIN".equals(pending.get(requestId))) {
+
+                loginFailed(
+                        source,
+                        "Server không phản hồi đăng nhập "
+                        + "trong thời gian quy định. "
+                        + "Vui lòng thử lại."
+                );
+            }
+        });
+
+        loginTimer.setRepeats(false);
+
+        loginTimer.start();
+    }
+
+    private void stopLoginTimeout() {
+
+        if (loginTimer != null) {
+
+            loginTimer.stop();
+
+            loginTimer = null;
+        }
+    }
+
     private void handleMessage(
             ChatClient source,
             WireMessage message
@@ -138,6 +195,9 @@ public class ClientController {
         String requestId = message.requestId();
 
         String requestType = pending.get(requestId);
+
+        // Kiểm tra có yêu cầu đăng nhập đang chờ hay không.
+        boolean loginPending = pending.containsValue("LOGIN");
 
         if (requestId != null && requestType == null) {
             return;
@@ -161,11 +221,14 @@ public class ClientController {
 
                     if ("LOGIN".equals(requestType)) {
 
+                        stopLoginTimeout();
+
                         nickname = message.data()
                                 .get("nickname")
                                 .getAsString();
 
                         loginFrame.dispose();
+
                         loginFrame = null;
 
                         showLobby();
@@ -174,11 +237,22 @@ public class ClientController {
 
                 case "ERROR" -> {
 
-                    String error = message.data()
-                            .get("message")
-                            .getAsString();
+                    String error = "Server trả về lỗi";
 
-                    if ("LOGIN".equals(requestType)) {
+                    if (message.data() != null
+                            && message.data().has("message")
+                            && !message.data().get("message")
+                                    .isJsonNull()) {
+
+                        error = message.data()
+                                .get("message")
+                                .getAsString();
+                    }
+
+                    // Xử lý cả ERROR có requestId và requestId null
+                    // trong lúc đang đăng nhập.
+                    if ("LOGIN".equals(requestType)
+                            || (requestId == null && loginPending)) {
 
                         loginFailed(source, error);
 
@@ -274,6 +348,8 @@ public class ClientController {
 
         logout();
 
+        loginFrame.setBusy(false);
+
         loginFrame.showError(reason);
     }
 
@@ -290,6 +366,8 @@ public class ClientController {
     }
 
     private void closeConnection() {
+
+        stopLoginTimeout();
 
         ChatClient oldClient = client;
 
