@@ -1,6 +1,7 @@
 package vn.edu.hutech.groupchat.server.room;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import vn.edu.hutech.groupchat.common.RoomInfo;
 import vn.edu.hutech.groupchat.server.ClientSession;
@@ -23,6 +24,10 @@ public class ChatRoom {
 
     boolean remove(ClientSession session) {
         return members.remove(session.sessionId(), session);
+    }
+
+    List<String> nicknames() {
+        return members.values().stream().map(ClientSession::nickname).sorted().toList();
     }
 
     RoomInfo snapshot() {
