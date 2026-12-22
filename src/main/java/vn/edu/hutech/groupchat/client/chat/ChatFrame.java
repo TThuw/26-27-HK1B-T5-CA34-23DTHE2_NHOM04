@@ -1,38 +1,126 @@
 package vn.edu.hutech.groupchat.client.chat;
 
+import java.awt.BorderLayout;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.util.List;
-import javax.swing.JFrame;
+import java.util.Objects;
+import javax.swing.*;
 import vn.edu.hutech.groupchat.client.ClientController;
 import vn.edu.hutech.groupchat.common.ChatMessage;
 
 public class ChatFrame extends JFrame {
 
+    private final ClientController controller;
+    private final long roomId;
+    private final ChatPanel chatPanel;
+    private final JTextField input = new JTextField();
+    private final JButton send = new JButton("Gửi");
+    private final JButton reload = new JButton("Tải lại lịch sử");
+    private final JButton leave = new JButton("Rời phòng");
+    private final JLabel status = new JLabel();
+    private final DefaultListModel<String> members = new DefaultListModel<>();
+
     public ChatFrame(ClientController controller, long roomId,
                      String roomName, String nickname) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        super("GroupChat - " + roomName);
+        this.controller = Objects.requireNonNull(controller);
+        this.roomId = roomId;
+        chatPanel = new ChatPanel();
+
+        JPanel top = new JPanel(new BorderLayout(8, 8));
+        top.add(new JLabel("Phòng: " + roomName + " | Người dùng: " + nickname), BorderLayout.CENTER);
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        actions.add(reload);
+        actions.add(leave);
+        top.add(actions, BorderLayout.EAST);
+
+        // Minimal member snapshot for JOIN_OK; HH04 owns MemberListPanel internals.
+        MemberListPanel memberPanel = new MemberListPanel();
+        memberPanel.setLayout(new BorderLayout());
+        memberPanel.setBorder(BorderFactory.createTitledBorder("Thành viên"));
+        memberPanel.add(new JScrollPane(new JList<>(members)), BorderLayout.CENTER);
+        memberPanel.setPreferredSize(new Dimension(155, 0));
+
+        JPanel composer = new JPanel(new BorderLayout(8, 4));
+        composer.add(input, BorderLayout.CENTER);
+        composer.add(send, BorderLayout.EAST);
+        JPanel bottom = new JPanel(new BorderLayout(4, 4));
+        bottom.add(status, BorderLayout.NORTH);
+        bottom.add(composer, BorderLayout.CENTER);
+        JPanel root = new JPanel(new BorderLayout(8, 8));
+        root.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+        root.add(top, BorderLayout.NORTH);
+        root.add(chatPanel, BorderLayout.CENTER);
+        root.add(memberPanel, BorderLayout.EAST);
+        root.add(bottom, BorderLayout.SOUTH);
+        setContentPane(root);
+
+        status.setName("chatStatus");
+        input.setName("chatInput");
+        send.setName("sendChat");
+        leave.setName("leaveRoom");
+        reload.setName("requestHistory");
+        send.addActionListener(e -> sendInput());
+        input.addActionListener(e -> sendInput());
+        leave.addActionListener(e -> controller.leaveRoom());
+        reload.addActionListener(e -> controller.requestHistory());
+        setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
+        addWindowListener(new WindowAdapter() {
+            @Override public void windowClosing(WindowEvent e) {
+                controller.logout();
+            }
+        });
+        setInputEnabled(false);
+        setMinimumSize(new Dimension(540, 360));
+        setSize(780, 500);
+        setLocationRelativeTo(null);
+    }
+
+    private void sendInput() {
+        if (!send.isEnabled()) return;
+        String content = input.getText();
+        if (content.isBlank() || content.length() > 1000) {
+            showError("Tin nhắn phải có nội dung và không quá 1.000 ký tự.");
+            return;
+        }
+        // Only the server-confirmed NEW_MESSAGE is rendered.
+        status.setText("Sẵn sàng gửi tin nhắn.");
+        controller.sendChat(content);
+        input.setText("");
     }
 
     public void beginHistory() {
-        throw new UnsupportedOperationException("Not implemented yet");
+        chatPanel.beginHistory();
+        setInputEnabled(false);
     }
 
     public void appendMessage(ChatMessage message) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        if (message != null && message.roomId() == roomId) {
+            chatPanel.appendMessage(message);
+        }
     }
 
-    public void replaceMembers(List<String> members) {
-        throw new UnsupportedOperationException("Not implemented yet");
+    public void replaceMembers(List<String> snapshot) {
+        members.clear();
+        if (snapshot != null) snapshot.forEach(members::addElement);
     }
 
     public void appendSystemEvent(String event, String nickname) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        chatPanel.appendSystemEvent(event, nickname);
     }
 
     public void showError(String message) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        status.setText("Lỗi: " + message);
     }
 
     public void setInputEnabled(boolean enabled) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        input.setEnabled(enabled);
+        send.setEnabled(enabled);
+        reload.setEnabled(enabled);
+        status.setText(enabled ? "Sẵn sàng gửi tin nhắn." : "Đang tải lịch sử...");
+        if (enabled && isShowing()) input.requestFocusInWindow();
     }
 }
