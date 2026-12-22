@@ -17,8 +17,8 @@ import vn.edu.hutech.groupchat.common.WireMessage;
 
 public class ClientHandler implements Runnable, ClientSession {
 
-    private static final Logger LOGGER =
-            Logger.getLogger(ClientHandler.class.getName());
+    private static final Logger LOGGER
+            = Logger.getLogger(ClientHandler.class.getName());
 
     private static final int MAX_LINE_LENGTH = 16384;
 
@@ -34,15 +34,15 @@ public class ClientHandler implements Runnable, ClientSession {
 
     private final AtomicBoolean closing = new AtomicBoolean(false);
 
-    private final BlockingQueue<Outbound> queue =
-            new LinkedBlockingQueue<>(4096);
+    private final BlockingQueue<Outbound> queue
+            = new LinkedBlockingQueue<>(4096);
 
     private volatile String nickname;
 
     private record Outbound(
             WireMessage message,
-            boolean closeAfterWrite
-    ) {
+            boolean closeAfterWrite) {
+
     }
 
     ClientHandler(Socket socket, RequestRouter router) {
@@ -70,7 +70,7 @@ public class ClientHandler implements Runnable, ClientSession {
     }
 
     private boolean enqueue(WireMessage message,
-                            boolean closeAfterWrite) {
+            boolean closeAfterWrite) {
 
         if (message == null || closing.get()) {
             return false;
@@ -114,26 +114,26 @@ public class ClientHandler implements Runnable, ClientSession {
 
             while (!closing.get()) {
 
-            String line;
+                String line;
 
-            try {
-                line = readBoundedLine(reader);
-            } catch (LineTooLongException ex) {
-                rejectAndClose(
-                        "Thông điệp vượt quá giới hạn",
-                        writerThread
-                );
-                break;
-            }
+                try {
+                    line = readBoundedLine(reader);
+                } catch (LineTooLongException ex) {
+                    rejectAndClose(
+                            "Thông điệp vượt quá giới hạn",
+                            writerThread
+                    );
+                    break;
+                }
 
-            if (line == null) {
-                break;
-            }
+                if (line == null) {
+                    break;
+                }
 
-            WireMessage request;
+                WireMessage request;
 
-            try {
-                request = Protocol.decode(line);
+                try {
+                    request = Protocol.decode(line);
 
                 } catch (IllegalArgumentException e) {
 

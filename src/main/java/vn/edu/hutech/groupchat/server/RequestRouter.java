@@ -1,5 +1,6 @@
 package vn.edu.hutech.groupchat.server;
 
+import java.util.logging.Level;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.util.Set;
@@ -10,8 +11,8 @@ import vn.edu.hutech.groupchat.server.room.RoomManager;
 
 public class RequestRouter {
 
-    private static final Logger LOGGER =
-            Logger.getLogger(RequestRouter.class.getName());
+    private static final Logger LOGGER
+            = Logger.getLogger(RequestRouter.class.getName());
 
     private static final Set<String> ROOM_REQUESTS = Set.of(
             "LIST_ROOMS",
@@ -27,8 +28,8 @@ public class RequestRouter {
     private final RoomManager roomManager;
 
     RequestRouter(UserManager userManager, RoomManager roomManager) {
-	this.userManager = userManager;
-    	this.roomManager = roomManager;
+        this.userManager = userManager;
+        this.roomManager = roomManager;
     }
 
     void handle(ClientHandler session, WireMessage request) {
@@ -144,9 +145,9 @@ public class RequestRouter {
     }
 
     private void sendError(ClientHandler session,
-                           String requestId,
-                           String code,
-                           String message) {
+            String requestId,
+            String code,
+            String message) {
 
         session.send(
                 Protocol.error(requestId, code, message)
@@ -154,22 +155,22 @@ public class RequestRouter {
     }
 
     void disconnect(ClientHandler session) {
-
-    	try {
+        try {
             roomManager.disconnect(session);
 
         } catch (RuntimeException ex) {
-            LOGGER.warning(
-                "Room cleanup error: "
-                + session.sessionId()
+            LOGGER.log(
+                    Level.WARNING,
+                    "Room cleanup error: " + session.sessionId(),
+                    ex
             );
 
         } finally {
             String nickname = session.nickname();
 
-	    if (nickname != null) {
+            if (nickname != null) {
                 userManager.remove(nickname, session);
             }
-    	}
+        }
     }
 }

@@ -22,18 +22,18 @@ import vn.edu.hutech.groupchat.server.storage.SqliteStore;
 
 public class ChatServer {
 
-    private static final Logger LOGGER =
-            Logger.getLogger(ChatServer.class.getName());
+    private static final Logger LOGGER
+            = Logger.getLogger(ChatServer.class.getName());
 
     private static final int DEFAULT_PORT = 5000;
 
     private final ServerSocket serverSocket;
 
-    private final ExecutorService executor =
-            Executors.newCachedThreadPool();
+    private final ExecutorService executor
+            = Executors.newCachedThreadPool();
 
-    private final Set<ClientHandler> activeClients =
-            ConcurrentHashMap.newKeySet();
+    private final Set<ClientHandler> activeClients
+            = ConcurrentHashMap.newKeySet();
 
     private final UserManager userManager = new UserManager();
 
@@ -42,30 +42,30 @@ public class ChatServer {
     private volatile boolean closed = false;
 
     ChatServer(int port, Path dbPath)
-        throws IOException, SQLException {
+            throws IOException, SQLException {
 
-            SqliteStore store = new SqliteStore(dbPath);
-            store.initialize();
+        SqliteStore store = new SqliteStore(dbPath);
+        store.initialize();
 
-            RoomManager roomManager = new RoomManager(store, store);
-            roomManager.initialize();
+        RoomManager roomManager = new RoomManager(store, store);
+        roomManager.initialize();
 
-            router = new RequestRouter(userManager, roomManager);
+        router = new RequestRouter(userManager, roomManager);
 
-            serverSocket = new ServerSocket();
+        serverSocket = new ServerSocket();
 
-                try {
-                    serverSocket.bind(
-                            new InetSocketAddress("0.0.0.0", port)
-                    );
-                } catch (IOException | RuntimeException ex) {
-                    try {
-                        serverSocket.close();
-                    } catch (IOException closeError) {
-                        ex.addSuppressed(closeError);
-                    }
-                    throw ex;
-                }
+        try {
+            serverSocket.bind(
+                    new InetSocketAddress("0.0.0.0", port)
+            );
+        } catch (IOException | RuntimeException ex) {
+            try {
+                serverSocket.close();
+            } catch (IOException closeError) {
+                ex.addSuppressed(closeError);
+            }
+            throw ex;
+        }
     }
 
     int port() {
@@ -95,8 +95,8 @@ public class ChatServer {
                     break;
                 }
 
-                ClientHandler handler =
-                        new ClientHandler(socket, router);
+                ClientHandler handler
+                        = new ClientHandler(socket, router);
 
                 activeClients.add(handler);
 
@@ -139,7 +139,7 @@ public class ChatServer {
 
         LOGGER.info("TCP Server đã dừng");
     }
-    
+
     private static void configureConsoleEncoding() {
         for (Handler handler : Logger.getLogger("").getHandlers()) {
             if (handler instanceof ConsoleHandler) {
@@ -173,8 +173,8 @@ public class ChatServer {
 
         try {
             ChatServer server = new ChatServer(
-        port, Path.of("data", "groupchat.db")
-);
+                    port, Path.of("data", "groupchat.db")
+            );
             Thread shutdownHook = new Thread(
                     server::close, "server-shutdown"
             );
@@ -196,7 +196,7 @@ public class ChatServer {
 
         } catch (SQLException ex) {
             LOGGER.log(Level.SEVERE,
-                "Không thể khởi tạo cơ sở dữ liệu", ex);
+                    "Không thể khởi tạo cơ sở dữ liệu", ex);
 
         } catch (IOException ex) {
             LOGGER.log(Level.SEVERE,
