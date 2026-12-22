@@ -6,6 +6,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import static org.junit.jupiter.api.Assertions.*;
 import vn.edu.hutech.groupchat.common.ChatMessage;
 import vn.edu.hutech.groupchat.common.RoomInfo;
@@ -96,10 +97,13 @@ class RoomManagerTest {
     }
 
     @Test
+    @Timeout(value = 10, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void competingJoinsHaveOneWinner() throws Exception {
         manager.initialize();
         CountDownLatch start = new CountDownLatch(1);
-        try (var pool = Executors.newFixedThreadPool(2)) {
+        // A stuck worker must not keep the test JVM alive.
+        var pool = Executors.newFixedThreadPool(2, Thread.ofPlatform().daemon().factory());
+        try {
             var first = pool.submit(() -> {
                 start.await();
                 return manager.attach(a, 1);
@@ -115,6 +119,9 @@ class RoomManagerTest {
             assertEquals(1, manager.snapshot().stream()
                     .mapToInt(RoomInfo::memberCount).sum());
             assertTrue(manager.detach(a, one ? 1 : 2));
+        } finally {
+            pool.shutdownNow();
+            assertTrue(pool.awaitTermination(1, TimeUnit.SECONDS), "Join workers did not stop");
         }
     }
 }
