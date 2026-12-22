@@ -26,6 +26,14 @@ public class ChatRoom {
         return members.remove(session.sessionId(), session);
     }
 
+    boolean contains(ClientSession session) {
+        return members.get(session.sessionId()) == session;
+    }
+
+    List<ClientSession> recipients() {
+        return List.copyOf(members.values());
+    }
+
     List<String> nicknames() {
         return members.values().stream().map(ClientSession::nickname).sorted().toList();
     }

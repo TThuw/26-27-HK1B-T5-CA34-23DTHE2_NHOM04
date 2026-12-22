@@ -79,20 +79,8 @@ public class RoomManager {
                     session.send(Protocol.response("ROOM_LIST", id, result));
                 }
                 case "CREATE_ROOM" -> create(session, id, text(data, "roomName"));
-                case "JOIN_ROOM", "LEAVE_ROOM" -> {
-                    long roomId = roomId(data);
-                    if (roomId <= 0) {
-                        session.send(Protocol.error(id, "BAD_REQUEST", "roomId phải là số nguyên dương"));
-                    } else if ("JOIN_ROOM".equals(request.type())) {
-                        join(session, id, roomId);
-                    } else if (detach(session, roomId)) {
-                        JsonObject result = new JsonObject();
-                        result.addProperty("roomId", roomId);
-                        session.send(Protocol.response("LEAVE_OK", id, result));
-                    } else {
-                        session.send(Protocol.error(id, "NOT_IN_ROOM", "Bạn không ở phòng này"));
-                    }
-                }
+                case "JOIN_ROOM", "LEAVE_ROOM", "SEND_MESSAGE", "GET_HISTORY" ->
+                        handleRoomRequest(session, request);
                 default -> session.send(Protocol.error(id, "BAD_REQUEST", "Lệnh không hợp lệ"));
             }
         } catch (SQLException e) {
@@ -126,6 +114,43 @@ public class RoomManager {
         RoomInfo info = rooms.createRoom(trimmed);
         byId.put(info.roomId(), new ChatRoom(info));
         session.send(Protocol.response("CREATE_OK", id, Protocol.GSON.toJsonTree(info).getAsJsonObject()));
+    }
+
+    private void handleRoomRequest(ClientSession session, WireMessage request) throws SQLException {
+        long roomId = roomId(request.data());
+        String id = request.requestId();
+        if (roomId <= 0) {
+            session.send(Protocol.error(id, "BAD_REQUEST", "roomId phải là số nguyên dương"));
+            return;
+        }
+        if ("JOIN_ROOM".equals(request.type())) {
+            join(session, id, roomId);
+            return;
+        }
+        ChatRoom room = byId.get(roomId);
+        if (room == null || !room.contains(session)) {
+            session.send(Protocol.error(id, "NOT_IN_ROOM", "Bạn không ở phòng này"));
+            return;
+        }
+        switch (request.type()) {
+            case "LEAVE_ROOM" -> {
+                detach(session, roomId);
+                JsonObject result = new JsonObject();
+                result.addProperty("roomId", roomId);
+                session.send(Protocol.response("LEAVE_OK", id, result));
+            }
+            case "GET_HISTORY" -> sendHistory(session, id, roomId, messages.loadHistory(roomId));
+            case "SEND_MESSAGE" -> {
+                String content = text(request.data(), "content");
+                if (content == null) {
+                    session.send(Protocol.error(id, "BAD_REQUEST", "content phải là chuỗi"));
+                } else if (content.isBlank() || content.length() > 1000) {
+                    session.send(Protocol.error(id, "INVALID_CONTENT", "Nội dung tin nhắn không hợp lệ"));
+                } else {
+                    MessageDispatcher.dispatch(messages, room, session, id, content);
+                }
+            }
+        }
     }
 
     private static long roomId(JsonObject data) {
