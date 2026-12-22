@@ -21,6 +21,9 @@ public class ClientController {
 
     private static final int LOGIN_TIMEOUT_MS = 5000;
 
+    // Timeout cho yêu cầu phòng theo góp ý review AT02.
+    private static final int ROOM_TIMEOUT_MS = 10000;
+
     private volatile ChatClient client;
 
     private LoginFrame loginFrame;
@@ -33,6 +36,7 @@ public class ClientController {
     private long requestedRoomId = -1;
 
     private Timer loginTimer;
+    private Timer roomTimer;
 
     private final Map<String, String> pending =
             new HashMap<>();
@@ -112,7 +116,6 @@ public class ClientController {
                 );
 
                 if (client != candidate) {
-
                     candidate.close();
                     return;
                 }
@@ -189,7 +192,95 @@ public class ClientController {
         }
     }
 
-    // Xử lý phản hồi trên EDT.
+    // AT02: Bắt đầu timeout cho yêu cầu phòng.
+    private void startRoomTimeout(
+            ChatClient source,
+            String requestId,
+            String requestType
+    ) {
+
+        stopRoomTimeout();
+
+        roomTimer = new Timer(ROOM_TIMEOUT_MS, e -> {
+
+            // Bỏ qua timer cũ nếu kết nối hoặc request đã thay đổi.
+            if (client != source
+                    || !requestType.equals(
+                            pending.get(requestId))) {
+                return;
+            }
+
+            stopRoomTimeout();
+
+            pending.remove(requestId);
+
+            requestedRoomId = -1;
+
+            switch (requestType) {
+
+                case "LIST_ROOMS" -> {
+
+                    // LIST_ROOMS không thay đổi trạng thái Server.
+                    // Có thể mở lại các nút Lobby an toàn.
+                    if (roomListFrame != null) {
+
+                        roomListFrame.setBusy(false);
+
+                        roomListFrame.showError(
+                                "Server không phản hồi danh sách phòng. "
+                                + "Vui lòng làm mới và thử lại."
+                        );
+                    }
+                }
+
+                case "CREATE_ROOM" -> {
+
+                    // Chưa xác định Server đã tạo phòng hay chưa.
+                    // Không tự gửi lại yêu cầu.
+                    handleDisconnect(
+                            source,
+                            "Server không phản hồi yêu cầu tạo phòng. "
+                            + "Chưa xác định phòng đã được tạo hay chưa. "
+                            + "Vui lòng đăng nhập lại để kiểm tra."
+                    );
+                }
+
+                case "JOIN_ROOM" -> {
+
+                    // Có thể Server đã đưa Client vào phòng.
+                    // Đóng kết nối để đồng bộ lại trạng thái.
+                    handleDisconnect(
+                            source,
+                            "Server không phản hồi yêu cầu tham gia phòng. "
+                            + "Vui lòng đăng nhập lại."
+                    );
+                }
+
+                default -> {
+                }
+            }
+        });
+
+        roomTimer.setRepeats(false);
+        roomTimer.start();
+    }
+
+    private void stopRoomTimeout() {
+
+        if (roomTimer != null) {
+
+            roomTimer.stop();
+            roomTimer = null;
+        }
+    }
+
+    private boolean isRoomRequest(String type) {
+
+        return "LIST_ROOMS".equals(type)
+                || "CREATE_ROOM".equals(type)
+                || "JOIN_ROOM".equals(type);
+    }
+
     private void handleMessage(
             ChatClient source,
             WireMessage message
@@ -210,9 +301,7 @@ public class ClientController {
             return;
         }
 
-        // Góp ý reviewer AT01:
-        // Không xóa LOGIN đang chờ khi phản hồi sai loại.
-        // Timer vẫn hoạt động nếu chưa nhận LOGIN_OK/ERROR.
+        // Giữ bản sửa theo góp ý reviewer AT01.
         if ("LOGIN".equals(requestType)
                 && !"LOGIN_OK".equals(responseType)
                 && !"ERROR".equals(responseType)) {
@@ -234,7 +323,6 @@ public class ClientController {
                 return;
             }
 
-            // Các sự kiện chưa tích hợp trong AT02.
             if (requestType == null) {
                 return;
             }
@@ -262,6 +350,12 @@ public class ClientController {
                 return;
             }
 
+            // Hủy timer khi nhận đúng phản hồi của yêu cầu phòng.
+            if (isRoomRequest(requestType)) {
+
+                stopRoomTimeout();
+            }
+
             pending.remove(requestId);
 
             switch (responseType) {
@@ -287,12 +381,11 @@ public class ClientController {
 
                 case "CREATE_OK" -> {
 
-                    // Tạo phòng thành công chỉ làm mới danh sách.
-                    // Không tự động tham gia phòng.
                     parseRoomInfo(message.data());
 
                     roomListFrame.setBusy(false);
 
+                    // Làm mới danh sách sau khi tạo phòng.
                     refreshRooms();
                 }
 
@@ -343,6 +436,13 @@ public class ClientController {
             return;
         }
 
+        // ERROR kết thúc yêu cầu phòng đang chờ.
+        if (isRoomRequest(requestType)
+                || message.requestId() == null) {
+
+            stopRoomTimeout();
+        }
+
         if (message.requestId() != null) {
 
             pending.remove(message.requestId());
@@ -363,7 +463,6 @@ public class ClientController {
         showError(error);
     }
 
-    // Chuyển JSON về đối tượng RoomInfo.
     private RoomInfo parseRoomInfo(JsonObject data) {
 
         long roomId =
@@ -422,7 +521,6 @@ public class ClientController {
         refreshRooms();
     }
 
-    // Chỉ chuyển trạng thái sau JOIN_OK hợp lệ.
     private void openChat(JsonObject data) {
 
         long roomId = data.get("roomId").getAsLong();
@@ -464,7 +562,6 @@ public class ClientController {
 
             candidate.replaceMembers(members);
 
-            // AT03 sẽ mở gửi khi nhận xong HISTORY.
             candidate.setInputEnabled(false);
 
         } catch (UnsupportedOperationException e) {
@@ -473,8 +570,6 @@ public class ClientController {
                 candidate.dispose();
             }
 
-            // ChatFrame của thành viên khác chưa sẵn sàng.
-            // Vẫn ghi nhận JOIN_OK thật từ Server.
             roomListFrame.showJoinedRoom(
                     roomName, members
             );
@@ -490,7 +585,8 @@ public class ClientController {
         chatFrame.setVisible(true);
     }
 
-    private boolean sendRequest(
+    // Trả về requestId nếu gửi thành công.
+    private String sendRequest(
             String type,
             JsonObject data
     ) {
@@ -499,7 +595,7 @@ public class ClientController {
 
             showError("Client chưa kết nối Server");
 
-            return false;
+            return null;
         }
 
         WireMessage request =
@@ -513,10 +609,10 @@ public class ClientController {
 
             showError("Không thể gửi yêu cầu");
 
-            return false;
+            return null;
         }
 
-        return true;
+        return request.requestId();
     }
 
     private boolean sendLobbyRequest(
@@ -532,16 +628,25 @@ public class ClientController {
             return false;
         }
 
-        if (!sendRequest(type, data)) {
+        String requestId = sendRequest(type, data);
+
+        if (requestId == null) {
+
             return false;
         }
 
         roomListFrame.setBusy(true);
 
+        // Chờ phản hồi tối đa 10 giây.
+        startRoomTimeout(
+                client,
+                requestId,
+                type
+        );
+
         return true;
     }
 
-    // AT02: Yêu cầu danh sách phòng.
     public void refreshRooms() {
 
         sendLobbyRequest(
@@ -549,7 +654,6 @@ public class ClientController {
         );
     }
 
-    // AT02: Tạo phòng.
     public void createRoom(String roomName) {
 
         if (roomName == null) {
@@ -578,7 +682,6 @@ public class ClientController {
         sendLobbyRequest("CREATE_ROOM", data);
     }
 
-    // AT02: Tham gia theo roomId.
     public void joinRoom(long roomId) {
 
         if (roomId <= 0) {
@@ -650,7 +753,9 @@ public class ClientController {
 
     private void closeConnection() {
 
+        // Hủy toàn bộ timer khi đóng kết nối.
         stopLoginTimeout();
+        stopRoomTimeout();
 
         ChatClient oldClient = client;
 
