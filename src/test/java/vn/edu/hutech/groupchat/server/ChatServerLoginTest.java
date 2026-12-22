@@ -200,6 +200,93 @@ class ChatServerLoginTest {
         }
     }
 
+    @Test
+    void oversizedMessageWithoutNewlineIsRejected()
+            throws Exception {
+
+        try (TestClient client = new TestClient(server.port())) {
+
+            client.writer.write("x".repeat(16385));
+            client.writer.flush();
+
+            WireMessage result = client.receive();
+
+            assertError(result, "BAD_REQUEST");
+
+            assertNull(result.requestId());
+            assertNull(client.reader.readLine());
+        }
+    }
+
+    @Test
+    void acceptsMessageAtExactLengthLimit() throws Exception {
+
+        try (TestClient client = new TestClient(server.port())) {
+
+            JsonObject data = new JsonObject();
+            data.addProperty("nickname", "Minh Thư");
+
+            WireMessage request =
+                    Protocol.request("LOGIN", data);
+
+            String json = Protocol.encode(request);
+
+            String line = json
+                    + " ".repeat(16384 - json.length());
+
+            assertEquals(16384, line.length());
+
+            client.sendRaw(line);
+
+            WireMessage result = client.receive();
+
+            assertEquals("LOGIN_OK", result.type());
+
+            assertEquals(
+                    request.requestId(),
+                    result.requestId()
+            );
+
+            assertEquals(
+                    "Minh Thư",
+                    result.data().get("nickname").getAsString()
+            );
+        }
+    }
+
+    @Test
+    void acceptsCrLfLineEnding() throws Exception {
+
+        try (TestClient client = new TestClient(server.port())) {
+
+            JsonObject data = new JsonObject();
+            data.addProperty("nickname", "Alice");
+
+            WireMessage request =
+                    Protocol.request("LOGIN", data);
+
+            client.writer.write(
+                    Protocol.encode(request) + "\r\n"
+            );
+
+            client.writer.flush();
+
+            WireMessage result = client.receive();
+
+            assertEquals("LOGIN_OK", result.type());
+
+            assertEquals(
+                    request.requestId(),
+                    result.requestId()
+            );
+
+            assertError(
+                    client.login("Bob"),
+                    "ALREADY_LOGGED_IN"
+            );
+        }
+    }
+
     private static void assertError(
             WireMessage response, String expectedCode) {
 

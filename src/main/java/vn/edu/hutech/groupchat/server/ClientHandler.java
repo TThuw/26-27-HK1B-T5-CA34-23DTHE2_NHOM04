@@ -22,6 +22,12 @@ public class ClientHandler implements Runnable, ClientSession {
 
     private static final int MAX_LINE_LENGTH = 16384;
 
+    private boolean skipLineFeed;
+
+    private static final class LineTooLongException
+            extends IOException {
+    }
+
     private final String sessionId = UUID.randomUUID().toString();
     private final Socket socket;
     private final RequestRouter router;
@@ -106,25 +112,28 @@ public class ClientHandler implements Runnable, ClientSession {
             writerThread.setDaemon(true);
             writerThread.start();
 
+            while (!closing.get()) {
+
             String line;
 
-            while (!closing.get()
-                    && (line = reader.readLine()) != null) {
+            try {
+                line = readBoundedLine(reader);
+            } catch (LineTooLongException ex) {
+                rejectAndClose(
+                        "Thông điệp vượt quá giới hạn",
+                        writerThread
+                );
+                break;
+            }
 
-                if (line.length() > MAX_LINE_LENGTH) {
+            if (line == null) {
+                break;
+            }
 
-                    rejectAndClose(
-                            "Thông điệp vượt quá giới hạn",
-                            writerThread
-                    );
+            WireMessage request;
 
-                    break;
-                }
-
-                WireMessage request;
-
-                try {
-                    request = Protocol.decode(line);
+            try {
+                request = Protocol.decode(line);
 
                 } catch (IllegalArgumentException e) {
 
@@ -177,6 +186,42 @@ public class ClientHandler implements Runnable, ClientSession {
                 LOGGER.info("Client disconnected: " + sessionId);
             }
         }
+    }
+
+    private String readBoundedLine(BufferedReader reader)
+            throws IOException {
+
+        StringBuilder line = new StringBuilder(256);
+
+        int character;
+
+        while ((character = reader.read()) != -1) {
+
+            if (skipLineFeed) {
+                skipLineFeed = false;
+
+                if (character == '\n') {
+                    continue;
+                }
+            }
+
+            if (character == '\n') {
+                return line.toString();
+            }
+
+            if (character == '\r') {
+                skipLineFeed = true;
+                return line.toString();
+            }
+
+            if (line.length() >= MAX_LINE_LENGTH) {
+                throw new LineTooLongException();
+            }
+
+            line.append((char) character);
+        }
+
+        return line.isEmpty() ? null : line.toString();
     }
 
     private void writeLoop(BufferedWriter writer) {
