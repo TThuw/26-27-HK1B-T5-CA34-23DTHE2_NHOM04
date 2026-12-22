@@ -14,7 +14,14 @@ import static org.junit.jupiter.api.Assertions.*;
 import vn.edu.hutech.groupchat.common.Protocol;
 import vn.edu.hutech.groupchat.common.WireMessage;
 
+import java.nio.file.Path;
+import java.sql.SQLException;
+import org.junit.jupiter.api.io.TempDir;
+
 class ChatServerLoginTest {
+
+    @TempDir
+    Path tempDir;
 
     private ChatServer server;
     private Thread serverThread;
@@ -23,8 +30,11 @@ class ChatServerLoginTest {
             new AtomicReference<>();
 
     @BeforeEach
-    void startServer() throws IOException {
-        server = new ChatServer(0);
+    void startServer() throws IOException, SQLException {
+
+        server = new ChatServer(
+                0, tempDir.resolve("groupchat.db")
+        );
 
         serverThread = new Thread(() -> {
             try {

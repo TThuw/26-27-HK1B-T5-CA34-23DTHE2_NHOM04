@@ -6,6 +6,7 @@ import java.util.Set;
 import java.util.logging.Logger;
 import vn.edu.hutech.groupchat.common.Protocol;
 import vn.edu.hutech.groupchat.common.WireMessage;
+import vn.edu.hutech.groupchat.server.room.RoomManager;
 
 public class RequestRouter {
 
@@ -23,9 +24,11 @@ public class RequestRouter {
     );
 
     private final UserManager userManager;
+    private final RoomManager roomManager;
 
-    RequestRouter(UserManager userManager) {
-        this.userManager = userManager;
+    RequestRouter(UserManager userManager, RoomManager roomManager) {
+	this.userManager = userManager;
+    	this.roomManager = roomManager;
     }
 
     void handle(ClientHandler session, WireMessage request) {
@@ -69,11 +72,7 @@ public class RequestRouter {
             return;
         }
 
-        // Tích hợp RoomManager trong MT03.
-        sendError(
-                session, requestId, "SERVER_ERROR",
-                "Chức năng phòng chat chưa sẵn sàng"
-        );
+        roomManager.handle(session, request);
     }
 
     private void login(ClientHandler session, WireMessage request) {
@@ -156,10 +155,21 @@ public class RequestRouter {
 
     void disconnect(ClientHandler session) {
 
-        String nickname = session.nickname();
+    	try {
+            roomManager.disconnect(session);
 
-        if (nickname != null) {
-            userManager.remove(nickname, session);
-        }
+        } catch (RuntimeException ex) {
+            LOGGER.warning(
+                "Room cleanup error: "
+                + session.sessionId()
+            );
+
+        } finally {
+            String nickname = session.nickname();
+
+	    if (nickname != null) {
+                userManager.remove(nickname, session);
+            }
+    	}
     }
 }
