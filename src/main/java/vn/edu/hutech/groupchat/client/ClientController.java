@@ -1,13 +1,20 @@
 package vn.edu.hutech.groupchat.client;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+
 import vn.edu.hutech.groupchat.common.Protocol;
 import vn.edu.hutech.groupchat.common.WireMessage;
+import vn.edu.hutech.groupchat.common.RoomInfo;
+import vn.edu.hutech.groupchat.client.chat.ChatFrame;
 
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import java.io.IOException;
+
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 public class ClientController {
@@ -18,8 +25,12 @@ public class ClientController {
 
     private LoginFrame loginFrame;
     private RoomListFrame roomListFrame;
+    private ChatFrame chatFrame;
 
     private String nickname;
+
+    private long currentRoomId = -1;
+    private long requestedRoomId = -1;
 
     private Timer loginTimer;
 
@@ -49,7 +60,6 @@ public class ClientController {
         }
 
         JsonObject data = new JsonObject();
-
         data.addProperty("nickname", nickname);
 
         WireMessage request;
@@ -114,7 +124,6 @@ public class ClientController {
                     );
                 }
 
-                // Bắt đầu chờ phản hồi đăng nhập.
                 SwingUtilities.invokeLater(() ->
                         startLoginTimeout(
                                 candidate,
@@ -141,7 +150,6 @@ public class ClientController {
         worker.start();
     }
 
-    // Xử lý trường hợp Server không phản hồi LOGIN.
     private void startLoginTimeout(
             ChatClient source,
             String requestId
@@ -169,7 +177,6 @@ public class ClientController {
         });
 
         loginTimer.setRepeats(false);
-
         loginTimer.start();
     }
 
@@ -178,11 +185,11 @@ public class ClientController {
         if (loginTimer != null) {
 
             loginTimer.stop();
-
             loginTimer = null;
         }
     }
 
+    // Xử lý phản hồi trên EDT.
     private void handleMessage(
             ChatClient source,
             WireMessage message
@@ -193,73 +200,105 @@ public class ClientController {
         }
 
         String requestId = message.requestId();
-
         String requestType = pending.get(requestId);
+        String responseType = message.type();
 
-        // Kiểm tra có yêu cầu đăng nhập đang chờ hay không.
-        boolean loginPending = pending.containsValue("LOGIN");
+        boolean loginPending =
+                pending.containsValue("LOGIN");
 
         if (requestId != null && requestType == null) {
             return;
         }
 
+        // Góp ý reviewer AT01:
+        // Không xóa LOGIN đang chờ khi phản hồi sai loại.
+        // Timer vẫn hoạt động nếu chưa nhận LOGIN_OK/ERROR.
+        if ("LOGIN".equals(requestType)
+                && !"LOGIN_OK".equals(responseType)
+                && !"ERROR".equals(responseType)) {
+
+            return;
+        }
+
         try {
 
-            boolean keepPending =
-                    "JOIN_OK".equals(message.type())
-                    || ("HISTORY".equals(message.type())
-                    && !message.data().get("done").getAsBoolean());
+            if ("ERROR".equals(responseType)) {
 
-            if (!keepPending && requestId != null) {
+                handleError(
+                        source,
+                        message,
+                        requestType,
+                        loginPending
+                );
 
-                pending.remove(requestId);
+                return;
             }
 
-            switch (message.type()) {
+            // Các sự kiện chưa tích hợp trong AT02.
+            if (requestType == null) {
+                return;
+            }
+
+            String expectedResponse = switch (requestType) {
+
+                case "LOGIN" -> "LOGIN_OK";
+
+                case "LIST_ROOMS" -> "ROOM_LIST";
+
+                case "CREATE_ROOM" -> "CREATE_OK";
+
+                case "JOIN_ROOM" -> "JOIN_OK";
+
+                default -> "";
+            };
+
+            if (!expectedResponse.equals(responseType)) {
+
+                handleDisconnect(
+                        source,
+                        "Server trả về phản hồi không hợp lệ"
+                );
+
+                return;
+            }
+
+            pending.remove(requestId);
+
+            switch (responseType) {
 
                 case "LOGIN_OK" -> {
 
-                    if ("LOGIN".equals(requestType)) {
+                    stopLoginTimeout();
 
-                        stopLoginTimeout();
+                    nickname = message.data()
+                            .get("nickname")
+                            .getAsString();
 
-                        nickname = message.data()
-                                .get("nickname")
-                                .getAsString();
+                    loginFrame.dispose();
+                    loginFrame = null;
 
-                        loginFrame.dispose();
-
-                        loginFrame = null;
-
-                        showLobby();
-                    }
+                    showLobby();
                 }
 
-                case "ERROR" -> {
+                case "ROOM_LIST" -> {
 
-                    String error = "Server trả về lỗi";
+                    handleRoomList(message.data());
+                }
 
-                    if (message.data() != null
-                            && message.data().has("message")
-                            && !message.data().get("message")
-                                    .isJsonNull()) {
+                case "CREATE_OK" -> {
 
-                        error = message.data()
-                                .get("message")
-                                .getAsString();
-                    }
+                    // Tạo phòng thành công chỉ làm mới danh sách.
+                    // Không tự động tham gia phòng.
+                    parseRoomInfo(message.data());
 
-                    // Xử lý cả ERROR có requestId và requestId null
-                    // trong lúc đang đăng nhập.
-                    if ("LOGIN".equals(requestType)
-                            || (requestId == null && loginPending)) {
+                    roomListFrame.setBusy(false);
 
-                        loginFailed(source, error);
+                    refreshRooms();
+                }
 
-                    } else {
+                case "JOIN_OK" -> {
 
-                        showError(error);
-                    }
+                    openChat(message.data());
                 }
 
                 default -> {
@@ -276,6 +315,102 @@ public class ClientController {
         }
     }
 
+    private void handleError(
+            ChatClient source,
+            WireMessage message,
+            String requestType,
+            boolean loginPending
+    ) {
+
+        String error = "Server trả về lỗi";
+
+        JsonElement detail =
+                message.data().get("message");
+
+        if (detail != null
+                && !detail.isJsonNull()
+                && detail.isJsonPrimitive()) {
+
+            error = detail.getAsString();
+        }
+
+        if ("LOGIN".equals(requestType)
+                || (message.requestId() == null
+                && loginPending)) {
+
+            loginFailed(source, error);
+
+            return;
+        }
+
+        if (message.requestId() != null) {
+
+            pending.remove(message.requestId());
+
+        } else {
+
+            pending.clear();
+        }
+
+        requestedRoomId = -1;
+
+        if (roomListFrame != null
+                && currentRoomId == -1) {
+
+            roomListFrame.setBusy(false);
+        }
+
+        showError(error);
+    }
+
+    // Chuyển JSON về đối tượng RoomInfo.
+    private RoomInfo parseRoomInfo(JsonObject data) {
+
+        long roomId =
+                data.get("roomId").getAsLong();
+
+        String roomName =
+                data.get("roomName").getAsString();
+
+        int memberCount =
+                data.get("memberCount").getAsInt();
+
+        if (roomId <= 0
+                || roomName.isBlank()
+                || memberCount < 0) {
+
+            throw new IllegalArgumentException(
+                    "Dữ liệu phòng không hợp lệ"
+            );
+        }
+
+        return new RoomInfo(
+                roomId, roomName, memberCount
+        );
+    }
+
+    private void handleRoomList(JsonObject data) {
+
+        List<RoomInfo> rooms = new ArrayList<>();
+
+        for (JsonElement element
+                : data.getAsJsonArray("rooms")) {
+
+            rooms.add(
+                    parseRoomInfo(
+                            element.getAsJsonObject()
+                    )
+            );
+        }
+
+        if (roomListFrame != null
+                && currentRoomId == -1) {
+
+            roomListFrame.setRooms(rooms);
+            roomListFrame.setBusy(false);
+        }
+    }
+
     private void showLobby() {
 
         roomListFrame = new RoomListFrame(
@@ -285,6 +420,74 @@ public class ClientController {
         roomListFrame.setVisible(true);
 
         refreshRooms();
+    }
+
+    // Chỉ chuyển trạng thái sau JOIN_OK hợp lệ.
+    private void openChat(JsonObject data) {
+
+        long roomId = data.get("roomId").getAsLong();
+
+        String roomName =
+                data.get("roomName").getAsString();
+
+        if (roomId <= 0
+                || roomId != requestedRoomId
+                || roomName.isBlank()) {
+
+            throw new IllegalArgumentException(
+                    "Phản hồi JOIN_OK không hợp lệ"
+            );
+        }
+
+        List<String> members = new ArrayList<>();
+
+        for (JsonElement member
+                : data.getAsJsonArray("members")) {
+
+            members.add(member.getAsString());
+        }
+
+        currentRoomId = roomId;
+
+        requestedRoomId = -1;
+
+        ChatFrame candidate = null;
+
+        try {
+
+            candidate = new ChatFrame(
+                    this,
+                    roomId,
+                    roomName,
+                    nickname
+            );
+
+            candidate.replaceMembers(members);
+
+            // AT03 sẽ mở gửi khi nhận xong HISTORY.
+            candidate.setInputEnabled(false);
+
+        } catch (UnsupportedOperationException e) {
+
+            if (candidate != null) {
+                candidate.dispose();
+            }
+
+            // ChatFrame của thành viên khác chưa sẵn sàng.
+            // Vẫn ghi nhận JOIN_OK thật từ Server.
+            roomListFrame.showJoinedRoom(
+                    roomName, members
+            );
+
+            return;
+        }
+
+        chatFrame = candidate;
+
+        roomListFrame.dispose();
+        roomListFrame = null;
+
+        chatFrame.setVisible(true);
     }
 
     private boolean sendRequest(
@@ -316,6 +519,85 @@ public class ClientController {
         return true;
     }
 
+    private boolean sendLobbyRequest(
+            String type,
+            JsonObject data
+    ) {
+
+        if (roomListFrame == null
+                || currentRoomId != -1
+                || !pending.isEmpty()
+                || nickname == null) {
+
+            return false;
+        }
+
+        if (!sendRequest(type, data)) {
+            return false;
+        }
+
+        roomListFrame.setBusy(true);
+
+        return true;
+    }
+
+    // AT02: Yêu cầu danh sách phòng.
+    public void refreshRooms() {
+
+        sendLobbyRequest(
+                "LIST_ROOMS", new JsonObject()
+        );
+    }
+
+    // AT02: Tạo phòng.
+    public void createRoom(String roomName) {
+
+        if (roomName == null) {
+            return;
+        }
+
+        String name = roomName.trim();
+
+        if (name.isEmpty()
+                || name.length() > 50
+                || name.chars().anyMatch(
+                        Character::isISOControl
+                )) {
+
+            showError(
+                    "Tên phòng phải từ 1 đến 50 ký tự hợp lệ."
+            );
+
+            return;
+        }
+
+        JsonObject data = new JsonObject();
+
+        data.addProperty("roomName", name);
+
+        sendLobbyRequest("CREATE_ROOM", data);
+    }
+
+    // AT02: Tham gia theo roomId.
+    public void joinRoom(long roomId) {
+
+        if (roomId <= 0) {
+
+            showError("Phòng không hợp lệ.");
+
+            return;
+        }
+
+        JsonObject data = new JsonObject();
+
+        data.addProperty("roomId", roomId);
+
+        if (sendLobbyRequest("JOIN_ROOM", data)) {
+
+            requestedRoomId = roomId;
+        }
+    }
+
     private void loginFailed(
             ChatClient source,
             String message
@@ -328,12 +610,10 @@ public class ClientController {
         closeConnection();
 
         if (loginFrame == null) {
-
             start();
         }
 
         loginFrame.setBusy(false);
-
         loginFrame.showError(message);
     }
 
@@ -349,13 +629,16 @@ public class ClientController {
         logout();
 
         loginFrame.setBusy(false);
-
         loginFrame.showError(reason);
     }
 
     private void showError(String message) {
 
-        if (roomListFrame != null) {
+        if (chatFrame != null) {
+
+            chatFrame.showError(message);
+
+        } else if (roomListFrame != null) {
 
             roomListFrame.showError(message);
 
@@ -377,6 +660,9 @@ public class ClientController {
 
         nickname = null;
 
+        currentRoomId = -1;
+        requestedRoomId = -1;
+
         if (oldClient != null) {
 
             oldClient.close();
@@ -390,15 +676,19 @@ public class ClientController {
         if (loginFrame != null) {
 
             loginFrame.dispose();
-
             loginFrame = null;
         }
 
         if (roomListFrame != null) {
 
             roomListFrame.dispose();
-
             roomListFrame = null;
+        }
+
+        if (chatFrame != null) {
+
+            chatFrame.dispose();
+            chatFrame = null;
         }
     }
 
@@ -409,20 +699,12 @@ public class ClientController {
         start();
     }
 
-    public void refreshRooms() {
-        // Bổ sung trong AT02.
-    }
-
-    public void createRoom(String roomName) {
-        // Bổ sung trong AT02.
-    }
-
-    public void joinRoom(long roomId) {
-        // Bổ sung trong AT02.
-    }
-
     public void leaveRoom() {
+
         // Bổ sung trong AT03.
+        showError(
+                "Chức năng rời phòng sẽ bổ sung trong AT03."
+        );
     }
 
     public void sendChat(String content) {
