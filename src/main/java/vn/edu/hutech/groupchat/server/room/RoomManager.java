@@ -1,6 +1,9 @@
 package vn.edu.hutech.groupchat.server.room;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import java.sql.SQLException;
+import java.util.Locale;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -62,9 +65,53 @@ public class RoomManager {
     }
 
     public synchronized void handle(ClientSession session, WireMessage request) {
-        // NH01 covers the model only. Keep the agreed stub until NH02.
-        session.send(Protocol.error(request.requestId(), "SERVER_ERROR",
-                "Chức năng phòng chat chưa sẵn sàng"));
+        String id = request.requestId();
+        JsonObject data = request.data();
+        if (id == null) {
+            session.send(Protocol.error(null, "BAD_REQUEST", "Thiếu requestId"));
+            return;
+        }
+        try {
+            switch (request.type()) {
+                case "LIST_ROOMS" -> {
+                    JsonObject result = new JsonObject();
+                    result.add("rooms", Protocol.GSON.toJsonTree(snapshot()));
+                    session.send(Protocol.response("ROOM_LIST", id, result));
+                }
+                case "CREATE_ROOM" -> create(session, id, text(data, "roomName"));
+                default -> session.send(Protocol.error(id, "BAD_REQUEST", "Lệnh không hợp lệ"));
+            }
+        } catch (SQLException e) {
+            session.send(Protocol.error(id, "STORAGE_ERROR", "Không thể truy cập dữ liệu phòng"));
+        }
+    }
+
+    private static String text(JsonObject data, String key) {
+        JsonElement value = data.get(key);
+        return value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()
+                ? value.getAsString() : null;
+    }
+
+    private void create(ClientSession session, String id, String name) throws SQLException {
+        if (name == null) {
+            session.send(Protocol.error(id, "BAD_REQUEST", "roomName phải là chuỗi"));
+            return;
+        }
+        String trimmed = name.trim();
+        if (trimmed.isBlank() || trimmed.length() > 50 || name.chars().anyMatch(Character::isISOControl)) {
+            session.send(Protocol.error(id, "INVALID_ROOM_NAME", "Tên phòng không hợp lệ"));
+            return;
+        }
+        String key = trimmed.toLowerCase(Locale.ROOT);
+        for (ChatRoom room : byId.values()) {
+            if (room.snapshot().roomName().toLowerCase(Locale.ROOT).equals(key)) {
+                session.send(Protocol.error(id, "ROOM_NAME_TAKEN", "Tên phòng đã tồn tại"));
+                return;
+            }
+        }
+        RoomInfo info = rooms.createRoom(trimmed);
+        byId.put(info.roomId(), new ChatRoom(info));
+        session.send(Protocol.response("CREATE_OK", id, Protocol.GSON.toJsonTree(info).getAsJsonObject()));
     }
 
     public synchronized void disconnect(ClientSession session) {
