@@ -1,16 +1,18 @@
 package vn.edu.hutech.groupchat.server;
 
+import java.util.logging.Level;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.util.Set;
 import java.util.logging.Logger;
 import vn.edu.hutech.groupchat.common.Protocol;
 import vn.edu.hutech.groupchat.common.WireMessage;
+import vn.edu.hutech.groupchat.server.room.RoomManager;
 
 public class RequestRouter {
 
-    private static final Logger LOGGER =
-            Logger.getLogger(RequestRouter.class.getName());
+    private static final Logger LOGGER
+            = Logger.getLogger(RequestRouter.class.getName());
 
     private static final Set<String> ROOM_REQUESTS = Set.of(
             "LIST_ROOMS",
@@ -23,9 +25,11 @@ public class RequestRouter {
     );
 
     private final UserManager userManager;
+    private final RoomManager roomManager;
 
-    RequestRouter(UserManager userManager) {
+    RequestRouter(UserManager userManager, RoomManager roomManager) {
         this.userManager = userManager;
+        this.roomManager = roomManager;
     }
 
     void handle(ClientHandler session, WireMessage request) {
@@ -69,11 +73,7 @@ public class RequestRouter {
             return;
         }
 
-        // Tích hợp RoomManager trong MT03.
-        sendError(
-                session, requestId, "SERVER_ERROR",
-                "Chức năng phòng chat chưa sẵn sàng"
-        );
+        roomManager.handle(session, request);
     }
 
     private void login(ClientHandler session, WireMessage request) {
@@ -145,9 +145,9 @@ public class RequestRouter {
     }
 
     private void sendError(ClientHandler session,
-                           String requestId,
-                           String code,
-                           String message) {
+            String requestId,
+            String code,
+            String message) {
 
         session.send(
                 Protocol.error(requestId, code, message)
@@ -155,11 +155,22 @@ public class RequestRouter {
     }
 
     void disconnect(ClientHandler session) {
+        try {
+            roomManager.disconnect(session);
 
-        String nickname = session.nickname();
+        } catch (RuntimeException ex) {
+            LOGGER.log(
+                    Level.WARNING,
+                    "Room cleanup error: " + session.sessionId(),
+                    ex
+            );
 
-        if (nickname != null) {
-            userManager.remove(nickname, session);
+        } finally {
+            String nickname = session.nickname();
+
+            if (nickname != null) {
+                userManager.remove(nickname, session);
+            }
         }
     }
 }

@@ -17,10 +17,16 @@ import vn.edu.hutech.groupchat.common.WireMessage;
 
 public class ClientHandler implements Runnable, ClientSession {
 
-    private static final Logger LOGGER =
-            Logger.getLogger(ClientHandler.class.getName());
+    private static final Logger LOGGER
+            = Logger.getLogger(ClientHandler.class.getName());
 
     private static final int MAX_LINE_LENGTH = 16384;
+
+    private boolean skipLineFeed;
+
+    private static final class LineTooLongException
+            extends IOException {
+    }
 
     private final String sessionId = UUID.randomUUID().toString();
     private final Socket socket;
@@ -28,15 +34,15 @@ public class ClientHandler implements Runnable, ClientSession {
 
     private final AtomicBoolean closing = new AtomicBoolean(false);
 
-    private final BlockingQueue<Outbound> queue =
-            new LinkedBlockingQueue<>(4096);
+    private final BlockingQueue<Outbound> queue
+            = new LinkedBlockingQueue<>(4096);
 
     private volatile String nickname;
 
     private record Outbound(
             WireMessage message,
-            boolean closeAfterWrite
-    ) {
+            boolean closeAfterWrite) {
+
     }
 
     ClientHandler(Socket socket, RequestRouter router) {
@@ -64,7 +70,7 @@ public class ClientHandler implements Runnable, ClientSession {
     }
 
     private boolean enqueue(WireMessage message,
-                            boolean closeAfterWrite) {
+            boolean closeAfterWrite) {
 
         if (message == null || closing.get()) {
             return false;
@@ -106,18 +112,21 @@ public class ClientHandler implements Runnable, ClientSession {
             writerThread.setDaemon(true);
             writerThread.start();
 
-            String line;
+            while (!closing.get()) {
 
-            while (!closing.get()
-                    && (line = reader.readLine()) != null) {
+                String line;
 
-                if (line.length() > MAX_LINE_LENGTH) {
-
+                try {
+                    line = readBoundedLine(reader);
+                } catch (LineTooLongException ex) {
                     rejectAndClose(
                             "Thông điệp vượt quá giới hạn",
                             writerThread
                     );
+                    break;
+                }
 
+                if (line == null) {
                     break;
                 }
 
@@ -177,6 +186,42 @@ public class ClientHandler implements Runnable, ClientSession {
                 LOGGER.info("Client disconnected: " + sessionId);
             }
         }
+    }
+
+    private String readBoundedLine(BufferedReader reader)
+            throws IOException {
+
+        StringBuilder line = new StringBuilder(256);
+
+        int character;
+
+        while ((character = reader.read()) != -1) {
+
+            if (skipLineFeed) {
+                skipLineFeed = false;
+
+                if (character == '\n') {
+                    continue;
+                }
+            }
+
+            if (character == '\n') {
+                return line.toString();
+            }
+
+            if (character == '\r') {
+                skipLineFeed = true;
+                return line.toString();
+            }
+
+            if (line.length() >= MAX_LINE_LENGTH) {
+                throw new LineTooLongException();
+            }
+
+            line.append((char) character);
+        }
+
+        return line.isEmpty() ? null : line.toString();
     }
 
     private void writeLoop(BufferedWriter writer) {

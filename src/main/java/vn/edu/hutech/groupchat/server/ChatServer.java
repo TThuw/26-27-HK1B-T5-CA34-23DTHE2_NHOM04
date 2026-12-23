@@ -15,30 +15,43 @@ import java.io.UnsupportedEncodingException;
 import java.nio.charset.StandardCharsets;
 import java.util.logging.ConsoleHandler;
 import java.util.logging.Handler;
+import java.nio.file.Path;
+import java.sql.SQLException;
+import vn.edu.hutech.groupchat.server.room.RoomManager;
+import vn.edu.hutech.groupchat.server.storage.SqliteStore;
 
 public class ChatServer {
 
-    private static final Logger LOGGER =
-            Logger.getLogger(ChatServer.class.getName());
+    private static final Logger LOGGER
+            = Logger.getLogger(ChatServer.class.getName());
 
     private static final int DEFAULT_PORT = 5000;
 
     private final ServerSocket serverSocket;
 
-    private final ExecutorService executor =
-            Executors.newCachedThreadPool();
+    private final ExecutorService executor
+            = Executors.newCachedThreadPool();
 
-    private final Set<ClientHandler> activeClients =
-            ConcurrentHashMap.newKeySet();
+    private final Set<ClientHandler> activeClients
+            = ConcurrentHashMap.newKeySet();
 
     private final UserManager userManager = new UserManager();
 
-    private final RequestRouter router =
-            new RequestRouter(userManager);
+    private final RequestRouter router;
 
     private volatile boolean closed = false;
 
-    ChatServer(int port) throws IOException {
+    ChatServer(int port, Path dbPath)
+            throws IOException, SQLException {
+
+        SqliteStore store = new SqliteStore(dbPath);
+        store.initialize();
+
+        RoomManager roomManager = new RoomManager(store, store);
+        roomManager.initialize();
+
+        router = new RequestRouter(userManager, roomManager);
+
         serverSocket = new ServerSocket();
 
         try {
@@ -62,7 +75,7 @@ public class ChatServer {
     void serve() throws IOException {
         LOGGER.info("TCP Server đang chạy tại cổng " + port());
 
-        LOGGER.info("Chế độ MT02: kết nối TCP và đăng nhập");
+        LOGGER.info("Các module lưu trữ và quản lý phòng đã khởi tạo");
 
         while (!closed) {
             Socket socket;
@@ -82,8 +95,8 @@ public class ChatServer {
                     break;
                 }
 
-                ClientHandler handler =
-                        new ClientHandler(socket, router);
+                ClientHandler handler
+                        = new ClientHandler(socket, router);
 
                 activeClients.add(handler);
 
@@ -126,7 +139,7 @@ public class ChatServer {
 
         LOGGER.info("TCP Server đã dừng");
     }
-    
+
     private static void configureConsoleEncoding() {
         for (Handler handler : Logger.getLogger("").getHandlers()) {
             if (handler instanceof ConsoleHandler) {
@@ -159,8 +172,9 @@ public class ChatServer {
         }
 
         try {
-            ChatServer server = new ChatServer(port);
-
+            ChatServer server = new ChatServer(
+                    port, Path.of("data", "groupchat.db")
+            );
             Thread shutdownHook = new Thread(
                     server::close, "server-shutdown"
             );
@@ -179,6 +193,10 @@ public class ChatServer {
                     // JVM đang trong quá trình tắt.
                 }
             }
+
+        } catch (SQLException ex) {
+            LOGGER.log(Level.SEVERE,
+                    "Không thể khởi tạo cơ sở dữ liệu", ex);
 
         } catch (IOException ex) {
             LOGGER.log(Level.SEVERE,
