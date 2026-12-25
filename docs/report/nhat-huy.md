@@ -42,3 +42,47 @@ Ví dụ A gửi một tin tại Java. Sau khi kiểm tra tư cách thành viên
 - B giữ khóa trước. B nhận đủ các lô lịch sử trong hàng đợi trước khi A được xử lý. Tin của A tới sau lô cuối dưới dạng `NEW_MESSAGE`.
 
 Cách sắp thứ tự này tránh khoảng trống hoặc bản trùng tại ranh giới giữa lịch sử và tin mới. Phương thức `send` chỉ đưa dữ liệu vào hàng đợi. Luồng ghi của Server Core thực hiện I/O socket bên ngoài khóa. Quy tắc giao tiếp được mô tả trong [đặc tả chung](../protocol.md).
+
+## 4. Kiểm thử và minh chứng
+
+Ngày 25/12/2026, tôi đối chiếu các nhánh trên cùng nền `main` tại `ef1d5fb`. Môi trường chạy gồm Windows, Apache NetBeans IDE 22, JDK 22 và Maven với `release 21`. Chạy **Test** trên project GroupChat (Alt+F6) hoặc `mvn clean test` tại thư mục chứa `pom.xml`. Tổng số bên dưới tính cho toàn dự án trong từng lượt chạy, bao gồm cả bài kiểm thử của các thành viên khác.
+
+| Mã được kiểm tra | Các bài thuộc module phòng | Toàn dự án | Lỗi / thất bại / bỏ qua |
+| --- | --- | ---: | ---: |
+| NH04 · `6d5249a` | RoomManagerTest 5, RoomFlowTest 11 | 53/53 | 0 / 0 / 0 |
+| NH05 · `a68e1f8` | RoomManagerTest 5, RoomFlowTest 7, RoomConcurrencyTest 6 | 55/55 | 0 / 0 / 0 |
+| Ghép cục bộ NH04 và NH05 | RoomManagerTest 5, RoomFlowTest 11, RoomConcurrencyTest 6 | 59/59 | 0 / 0 / 0 |
+
+Hai nhánh tách riêng từ `main`. Lượt ghép cục bộ dùng hai tệp mã và kiểm thử của NH04 trên nhánh NH05 để kiểm tra tương thích trước khi review. Cả 22 bài của module phòng đều đạt trong lượt này.
+
+### Ba tình huống cần đối chiếu
+
+1. **Cách ly hai phòng.** A và B ở Java, C ở DB. A và B cùng gửi 50 tin mỗi người. Mỗi bên nhận đủ 100 tin theo thứ tự đã lưu và C nhận 0 tin từ Java. Gửi sai phòng bị từ chối, kho dữ liệu không phát sinh bản ghi sai.
+2. **Vào phòng khi có tin mới.** Kho có sẵn 105 tin. A gửi thêm 20 tin trong lúc B vào, rồi gửi 1 tin khi hai thao tác đã xong. Ghép hai lô lịch sử với các tin trực tiếp tại B cho đúng 126 bản ghi theo thứ tự lưu, kể cả khi số tin trong lô thứ hai thay đổi.
+3. **Rời phòng và mất kết nối.** B vào rồi rời 20 lần khi A gửi 40 tin. Sau lượt chạy, mỗi phòng còn một người. Ở bài riêng, gọi ngắt kết nối hai lần chỉ tạo một lần thay đổi thành viên. Phép thử với SQLite xác nhận tin vẫn còn sau khi phòng trống.
+
+**Hình 1. NH04 trên NetBeans, 53 bài đạt.** [Xem PR #40](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/pull/40)
+
+![NetBeans chạy NH04 với 11 bài RoomFlowTest và 53 bài toàn dự án](https://github.com/user-attachments/assets/3398e2f4-b7d4-4026-bbe5-2e127673df74)
+
+**Hình 2. NH05 trên NetBeans, 55 bài đạt.** [Xem PR #41](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/pull/41)
+
+![NetBeans chạy NH05 với 6 bài RoomConcurrencyTest và 55 bài toàn dự án](https://github.com/user-attachments/assets/99dec68a-a478-428d-9c06-c4ce08ec383b)
+
+## 5. Khó khăn và giới hạn
+
+- Hai luồng có thể giành khóa theo thứ tự khác nhau. Vì vậy tôi so sánh chuỗi tin mà mỗi phiên nhận được với thứ tự lưu thực tế. Trong lần thử đầu, bài tạo trùng tên hết thời gian chờ. Sau khi chuẩn bị hai yêu cầu trước khi cho hai luồng chạy, cả sáu bài NH05 đạt trong bốn lượt chạy riêng liên tiếp, giữ nguyên giới hạn chờ.
+- Khóa chung giúp kiểm soát thứ tự nhưng một truy vấn lịch sử chậm có thể làm phòng khác chờ. Nếu tăng quy mô, cần đo độ trễ và kiểm tra lại tính nhất quán giữa hai bảng tra trước khi chia khóa theo phòng.
+- NH05 dùng phiên và kho giả lập để chủ động tạo cạnh tranh. RoomFlowTest dùng SQLite tạm và mô phỏng ngắt phiên bằng `disconnect`. Các phép thử này chưa đo hiệu năng LAN, mất gói hay khả năng chịu tải của nhiều máy thật. Việc đưa tin vào hàng đợi thành công cũng chưa chứng minh thiết bị từ xa đã hiển thị tin.
+
+## 6. Đối chiếu công việc trên GitHub
+
+Trạng thái ghi nhận ngày 25/12/2026 tại thời điểm lập báo cáo.
+
+| Phần việc | Issue | Pull Request | Trạng thái |
+| --- | --- | --- | --- |
+| NH01 · Mô hình phòng và thành viên | [#4](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/issues/4) | [#32](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/pull/32) | Đã vào main |
+| NH02 · Tạo, liệt kê, vào và rời phòng | [#8](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/issues/8) | [#35](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/pull/35) | Đã vào main |
+| NH03 · Lưu và phân phối tin | [#9](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/issues/9) | [#36](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/pull/36) | Đã vào main |
+| NH04 · Danh sách thành viên và sự kiện | [#14](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/issues/14) | [#40](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/pull/40) | Chờ review |
+| NH05 · Kiểm thử nhiều phòng và cạnh tranh thao tác | [#19](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/issues/19) | [#41](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/pull/41) | Chờ review |
