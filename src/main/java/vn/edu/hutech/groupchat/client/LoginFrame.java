@@ -20,7 +20,7 @@ public class LoginFrame extends JFrame {
             new JTextField();
 
     private final JButton btnConnect =
-            new JButton("Kết nối");
+            ClientTheme.button("Kết nối", true);
 
     public LoginFrame(ClientController controller) {
 
@@ -32,41 +32,43 @@ public class LoginFrame extends JFrame {
 
         setResizable(false);
 
-        JPanel mainPanel = new JPanel(
-                new BorderLayout(10, 15)
-        );
+        JPanel mainPanel = ClientTheme.panel(new BorderLayout(), ClientTheme.WHITE);
 
-        mainPanel.setBorder(
-                new EmptyBorder(20, 25, 20, 25)
-        );
+        JPanel brand = ClientTheme.panel(new BorderLayout(), ClientTheme.NAVY);
+        brand.setPreferredSize(new Dimension(245, 0));
+        brand.setBorder(new EmptyBorder(32, 26, 32, 26));
 
-        JLabel title = new JLabel(
-                "GROUP CHAT",
-                SwingConstants.CENTER
-        );
+        JPanel brandText = ClientTheme.panel(new GridLayout(0, 1, 0, 10), ClientTheme.NAVY);
+        brandText.add(ClientTheme.label("GroupChat", 29, Font.BOLD, ClientTheme.WHITE));
+        brandText.add(ClientTheme.label("Trò chuyện nhóm", 15, Font.PLAIN, new Color(0xBFCDE2)));
+        brand.add(brandText, BorderLayout.NORTH);
+        brand.add(ClientTheme.label("TCP  /  LOCAL & LAN", 12, Font.BOLD,
+                new Color(0xBFCDE2)), BorderLayout.SOUTH);
 
-        title.setFont(
-                new Font("Dialog", Font.BOLD, 24)
-        );
+        JPanel form = ClientTheme.panel(new BorderLayout(0, 18), ClientTheme.WHITE);
+        form.setBorder(new EmptyBorder(28, 34, 28, 34));
 
-        mainPanel.add(title, BorderLayout.NORTH);
+        JPanel heading = ClientTheme.panel(new GridLayout(0, 1, 0, 6), ClientTheme.WHITE);
+        heading.add(ClientTheme.label("Đăng nhập", 26, Font.BOLD, ClientTheme.TEXT));
+        heading.add(ClientTheme.label("Nhập thông tin để kết nối máy chủ.", 13,
+                Font.PLAIN, ClientTheme.MUTED));
 
-        JPanel formPanel = new JPanel(
-                new GridLayout(3, 2, 10, 10)
-        );
+        JPanel fields = ClientTheme.panel(null, ClientTheme.WHITE);
+        fields.setLayout(new BoxLayout(fields, BoxLayout.Y_AXIS));
+        addField(fields, "Địa chỉ IP", txtHost);
+        fields.add(Box.createVerticalStrut(12));
+        addField(fields, "Cổng", txtPort);
+        fields.add(Box.createVerticalStrut(12));
+        addField(fields, "Nickname", txtNickname);
 
-        formPanel.add(new JLabel("Địa chỉ IP:"));
-        formPanel.add(txtHost);
+        JPanel inputPanel = ClientTheme.panel(new BorderLayout(), ClientTheme.WHITE);
+        inputPanel.add(fields, BorderLayout.NORTH);
+        form.add(heading, BorderLayout.NORTH);
+        form.add(inputPanel, BorderLayout.CENTER);
+        form.add(btnConnect, BorderLayout.SOUTH);
 
-        formPanel.add(new JLabel("Cổng:"));
-        formPanel.add(txtPort);
-
-        formPanel.add(new JLabel("Nickname:"));
-        formPanel.add(txtNickname);
-
-        mainPanel.add(formPanel, BorderLayout.CENTER);
-        mainPanel.add(btnConnect, BorderLayout.SOUTH);
-
+        mainPanel.add(brand, BorderLayout.WEST);
+        mainPanel.add(form, BorderLayout.CENTER);
         setContentPane(mainPanel);
 
         btnConnect.addActionListener(e -> login());
@@ -82,9 +84,21 @@ public class LoginFrame extends JFrame {
             }
         });
 
-        setSize(440, 280);
+        setSize(690, 490);
 
         setLocationRelativeTo(null);
+    }
+
+    private void addField(JPanel target, String text, JTextField field) {
+        JLabel label = ClientTheme.label(text, 13, Font.BOLD, ClientTheme.TEXT);
+        label.setLabelFor(field);
+        label.setAlignmentX(Component.LEFT_ALIGNMENT);
+        target.add(label);
+        target.add(Box.createVerticalStrut(5));
+        ClientTheme.field(field);
+        field.setAlignmentX(Component.LEFT_ALIGNMENT);
+        field.setMaximumSize(new Dimension(Integer.MAX_VALUE, field.getPreferredSize().height));
+        target.add(field);
     }
 
     private void login() {

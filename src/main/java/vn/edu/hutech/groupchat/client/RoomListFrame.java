@@ -19,16 +19,18 @@ public class RoomListFrame extends JFrame {
             new JList<>(model);
 
     private final JButton btnCreate =
-            new JButton("Tạo phòng");
+            ClientTheme.button("Tạo phòng", true);
 
     private final JButton btnRefresh =
-            new JButton("Làm mới");
+            ClientTheme.button("Làm mới", false);
 
     private final JButton btnJoin =
-            new JButton("Tham gia");
+            ClientTheme.button("Tham gia", true);
 
     private final JButton btnLogout =
-            new JButton("Đăng xuất");
+            ClientTheme.button("Đăng xuất", false);
+
+    private final JLabel roomCount = ClientTheme.label("0 phòng", 13, Font.PLAIN, ClientTheme.MUTED);
 
     private boolean busy;
     private boolean joined;
@@ -41,7 +43,8 @@ public class RoomListFrame extends JFrame {
         this.controller = controller;
 
         setTitle("Group Chat - Danh sách phòng");
-        setSize(650, 420);
+        setSize(820, 550);
+        setMinimumSize(new Dimension(640, 430));
         setLocationRelativeTo(null);
         setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
 
@@ -51,89 +54,78 @@ public class RoomListFrame extends JFrame {
 
     private void initUI(String nickname) {
 
-        JPanel main = new JPanel(new BorderLayout(10, 10));
+        JPanel main = ClientTheme.panel(new BorderLayout(0, 0), ClientTheme.BACKGROUND);
 
-        main.setBorder(
-                BorderFactory.createEmptyBorder(
-                        15, 15, 15, 15
-                )
-        );
+        JPanel header = ClientTheme.panel(new BorderLayout(12, 0), ClientTheme.NAVY);
+        header.setBorder(BorderFactory.createEmptyBorder(20, 26, 20, 26));
+        header.add(ClientTheme.label("GroupChat", 25, Font.BOLD, ClientTheme.WHITE), BorderLayout.WEST);
 
-        JPanel header = new JPanel(new BorderLayout());
+        JPanel account = ClientTheme.panel(new FlowLayout(FlowLayout.RIGHT, 14, 0), ClientTheme.NAVY);
+        account.add(ClientTheme.label(nickname, 14, Font.BOLD, new Color(0xE1E8F3)));
+        account.add(btnLogout);
+        header.add(account, BorderLayout.EAST);
 
-        JLabel title = new JLabel("DANH SÁCH PHÒNG");
-        title.setFont(new Font("Dialog", Font.BOLD, 22));
+        JPanel body = ClientTheme.panel(new BorderLayout(0, 17), ClientTheme.BACKGROUND);
+        body.setBorder(BorderFactory.createEmptyBorder(23, 26, 24, 26));
 
-        JLabel welcome = new JLabel("Xin chào, " + nickname);
+        JPanel heading = ClientTheme.panel(new BorderLayout(10, 0), ClientTheme.BACKGROUND);
+        JPanel titles = ClientTheme.panel(new GridLayout(0, 1, 0, 5), ClientTheme.BACKGROUND);
+        titles.add(ClientTheme.label("Danh sách phòng", 24, Font.BOLD, ClientTheme.TEXT));
+        titles.add(roomCount);
+        heading.add(titles, BorderLayout.WEST);
 
-        header.add(title, BorderLayout.WEST);
-        header.add(welcome, BorderLayout.EAST);
+        JPanel actions = ClientTheme.panel(new FlowLayout(FlowLayout.RIGHT, 8, 0), ClientTheme.BACKGROUND);
+        actions.add(btnRefresh);
+        actions.add(btnCreate);
+        heading.add(actions, BorderLayout.EAST);
 
-        roomList.setSelectionMode(
-                ListSelectionModel.SINGLE_SELECTION
-        );
-
-        roomList.setFont(
-                new Font("Dialog", Font.PLAIN, 14)
-        );
-
-        roomList.setCellRenderer(new DefaultListCellRenderer() {
-
+        roomList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        roomList.setBackground(ClientTheme.WHITE);
+        roomList.setForeground(ClientTheme.TEXT);
+        roomList.setFixedCellHeight(68);
+        roomList.setCellRenderer(new ListCellRenderer<RoomInfo>() {
             @Override
-            public Component getListCellRendererComponent(
-                    JList<?> list,
-                    Object value,
-                    int index,
-                    boolean isSelected,
-                    boolean cellHasFocus
-            ) {
+            public Component getListCellRendererComponent(JList<? extends RoomInfo> list,
+                    RoomInfo room, int index, boolean selected, boolean focus) {
+                Color bg = selected ? ClientTheme.SELECTED : ClientTheme.WHITE;
+                JPanel row = ClientTheme.panel(new BorderLayout(14, 0), bg);
+                row.setBorder(BorderFactory.createCompoundBorder(
+                        BorderFactory.createMatteBorder(0, 0, 1, 0, ClientTheme.BORDER),
+                        BorderFactory.createEmptyBorder(10, 16, 10, 16)));
+                JLabel avatar = ClientTheme.label("#", 21, Font.BOLD, ClientTheme.PRIMARY);
+                avatar.setHorizontalAlignment(SwingConstants.CENTER);
+                avatar.setOpaque(true);
+                avatar.setBackground(new Color(0xF0EEFC));
+                avatar.setPreferredSize(new Dimension(45, 45));
+                row.add(avatar, BorderLayout.WEST);
 
-                super.getListCellRendererComponent(
-                        list, value, index,
-                        isSelected, cellHasFocus
-                );
-
-                if (value instanceof RoomInfo room) {
-
-                    setText(
-                            room.roomName()
-                            + " - "
-                            + room.memberCount()
-                            + " thành viên"
-                    );
-                }
-
-                setBorder(
-                        BorderFactory.createEmptyBorder(
-                                10, 10, 10, 10
-                        )
-                );
-
-                return this;
+                JLabel name = ClientTheme.label(room.roomName(), 16, Font.BOLD, ClientTheme.TEXT);
+                JPanel detail = ClientTheme.panel(new BorderLayout(), bg);
+                detail.add(name, BorderLayout.CENTER);
+                row.add(detail, BorderLayout.CENTER);
+                row.add(ClientTheme.label(room.memberCount() + " thành viên", 13,
+                        Font.PLAIN, ClientTheme.MUTED), BorderLayout.EAST);
+                row.setToolTipText(room.roomName());
+                return row;
             }
         });
 
         JScrollPane scrollPane = new JScrollPane(roomList);
+        scrollPane.setViewportBorder(null);
+        scrollPane.setBorder(BorderFactory.createLineBorder(ClientTheme.BORDER));
+        scrollPane.getViewport().setBackground(ClientTheme.WHITE);
 
-        scrollPane.setBorder(
-                BorderFactory.createTitledBorder(
-                        "Phòng hiện có"
-                )
-        );
+        JPanel footer = ClientTheme.panel(new BorderLayout(12, 0), ClientTheme.BACKGROUND);
+        footer.add(ClientTheme.label("Chọn một phòng để tham gia trò chuyện.", 13,
+                Font.PLAIN, ClientTheme.MUTED), BorderLayout.WEST);
+        footer.add(btnJoin, BorderLayout.EAST);
 
-        JPanel buttons = new JPanel(
-                new FlowLayout(FlowLayout.CENTER, 10, 5)
-        );
-
-        buttons.add(btnCreate);
-        buttons.add(btnRefresh);
-        buttons.add(btnJoin);
-        buttons.add(btnLogout);
+        body.add(heading, BorderLayout.NORTH);
+        body.add(scrollPane, BorderLayout.CENTER);
+        body.add(footer, BorderLayout.SOUTH);
 
         main.add(header, BorderLayout.NORTH);
-        main.add(scrollPane, BorderLayout.CENTER);
-        main.add(buttons, BorderLayout.SOUTH);
-
+        main.add(body, BorderLayout.CENTER);
         setContentPane(main);
 
         updateButtons();
@@ -210,6 +202,7 @@ public class RoomListFrame extends JFrame {
     void setBusy(boolean busy) {
 
         this.busy = busy;
+        roomCount.setText(busy ? "Đang tải..." : model.size() + " phòng");
 
         updateButtons();
     }
@@ -223,6 +216,7 @@ public class RoomListFrame extends JFrame {
         }
 
         roomList.clearSelection();
+        roomCount.setText(model.size() + " phòng");
 
         updateButtons();
     }
@@ -272,7 +266,7 @@ public class RoomListFrame extends JFrame {
         center.add(status);
         center.add(note);
 
-        JButton logout = new JButton("Đăng xuất");
+        JButton logout = ClientTheme.button("Đăng xuất", false);
 
         logout.addActionListener(
                 e -> controller.logout()
