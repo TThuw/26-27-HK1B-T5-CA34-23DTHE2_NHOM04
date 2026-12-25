@@ -44,6 +44,9 @@ public class ClientController {
     private String historyRequestId;
     private int nextHistoryBatch;
 
+    // AT04: Chỉ thay lịch sử đang hiển thị khi GET_HISTORY hoàn tất.
+    private final List<ChatMessage> pendingReloadHistory = new ArrayList<>();
+
     // Giữ đúng thứ tự tin nhắn và sự kiện đến trong lúc tải HISTORY.
     private final List<Consumer<ChatFrame>> bufferedChatEvents =
             new ArrayList<>();
@@ -551,6 +554,7 @@ public class ClientController {
                     historyRequestId = requestId;
                     nextHistoryBatch = 0;
 
+                    pendingReloadHistory.clear();
                     bufferedChatEvents.clear();
 
                     pending.put(
@@ -1023,17 +1027,18 @@ public class ClientController {
             }
         }
 
-        if (chatFrame != null) {
+        boolean reloading = "GET_HISTORY".equals(requestType);
 
+        if (reloading) {
+            // Không xóa transcript cũ khi mới nhận một phần lịch sử.
+            pendingReloadHistory.addAll(history);
+        } else if (chatFrame != null) {
+            // Giữ nguyên cách tải lịch sử ban đầu của JOIN_ROOM (AT03).
             if (batchIndex == 0) {
-
                 chatFrame.beginHistory();
-
                 chatFrame.setInputEnabled(false);
             }
-
             for (ChatMessage message : history) {
-
                 chatFrame.appendMessage(message);
             }
         }
@@ -1041,6 +1046,15 @@ public class ClientController {
         nextHistoryBatch++;
 
         if (done) {
+
+            if (reloading && chatFrame != null) {
+                // Toàn bộ batch đã hợp lệ. Commit snapshot trên EDT rồi
+                // mới nối các tin nhắn và sự kiện live trong finishHistory().
+                chatFrame.beginHistory();
+                for (ChatMessage message : pendingReloadHistory) {
+                    chatFrame.appendMessage(message);
+                }
+            }
 
             finishRequest(requestId, requestType);
             finishHistory();
@@ -1052,8 +1066,9 @@ public class ClientController {
         }
     }
 
-    // Dùng chung cho JOIN_HISTORY và GET_HISTORY. Khi GET_HISTORY lỗi,
-    // giữ chat đang mở, hiển thị các sự kiện chờ và cho gửi lại.
+    // Dùng chung cho JOIN_HISTORY và GET_HISTORY. Nếu tải lại lỗi hoặc
+    // timeout, snapshot chưa hoàn tất bị bỏ đi; nội dung cũ vẫn còn.
+    // Các tin nhắn và sự kiện live đã nhận vẫn được hiển thị.
     private void finishHistory() {
         historyRequestId = null;
         nextHistoryBatch = 0;
@@ -1065,6 +1080,7 @@ public class ClientController {
             chatFrame.setInputEnabled(true);
         }
 
+        pendingReloadHistory.clear();
         bufferedChatEvents.clear();
     }
 
@@ -1229,6 +1245,7 @@ public class ClientController {
         historyRequestId = null;
         nextHistoryBatch = 0;
 
+        pendingReloadHistory.clear();
         bufferedChatEvents.clear();
 
         // Mở lại lobby bằng kết nối TCP hiện tại.
@@ -1310,6 +1327,7 @@ public class ClientController {
         historyRequestId = null;
         nextHistoryBatch = 0;
 
+        pendingReloadHistory.clear();
         bufferedChatEvents.clear();
 
         if (oldClient != null) {
@@ -1420,6 +1438,7 @@ public class ClientController {
 
         historyRequestId = requestId;
         nextHistoryBatch = 0;
+        pendingReloadHistory.clear();
         bufferedChatEvents.clear();
         chatFrame.setInputEnabled(false);
 
