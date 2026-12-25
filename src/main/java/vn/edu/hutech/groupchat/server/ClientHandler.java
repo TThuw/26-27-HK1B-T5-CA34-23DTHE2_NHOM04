@@ -1,5 +1,6 @@
 package vn.edu.hutech.groupchat.server;
 
+import java.util.logging.Level;
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.IOException;
@@ -150,8 +151,10 @@ public class ClientHandler implements Runnable, ClientSession {
 
                 } catch (RuntimeException e) {
 
-                    LOGGER.warning(
-                            "Request handling error: " + sessionId
+                    LOGGER.log(
+                            Level.WARNING,
+                            "Lỗi xử lý yêu cầu của phiên: " + sessionId,
+                            e
                     );
 
                     send(Protocol.error(
@@ -165,7 +168,11 @@ public class ClientHandler implements Runnable, ClientSession {
         } catch (IOException | RuntimeException e) {
 
             if (!closing.get()) {
-                LOGGER.warning("Connection error: " + sessionId);
+                LOGGER.log(
+                        Level.WARNING,
+                        "Lỗi kết nối của phiên: " + sessionId,
+                        e
+                );
             }
 
         } finally {
@@ -236,19 +243,23 @@ public class ClientHandler implements Runnable, ClientSession {
                 writer.write("\n");
                 writer.flush();
 
+                logSentResponse(outbound.message());
+
                 if (outbound.closeAfterWrite()) {
                     break;
                 }
             }
 
         } catch (InterruptedException e) {
-
             Thread.currentThread().interrupt();
 
         } catch (IOException | RuntimeException e) {
-
             if (!closing.get()) {
-                LOGGER.warning("Write error: " + sessionId);
+                LOGGER.log(
+                        Level.WARNING,
+                        "Lỗi gửi dữ liệu của phiên: " + sessionId,
+                        e
+                );
             }
 
         } finally {
@@ -256,7 +267,47 @@ public class ClientHandler implements Runnable, ClientSession {
         }
     }
 
+    private void logSentResponse(WireMessage response) {
+
+        switch (response.type()) {
+            case "JOIN_OK", "LEAVE_OK" -> LOGGER.log(
+                    Level.INFO,
+                    "{0}: phiên={1}, nickname={2}, roomId={3}",
+                    new Object[]{
+                        response.type(),
+                        sessionId,
+                        nickname,
+                        response.data().get("roomId").getAsLong()
+                    }
+            );
+
+            case "ERROR" -> {
+                String code = response.data()
+                        .get("code").getAsString();
+
+                Level level = "SERVER_ERROR".equals(code)
+                        || "STORAGE_ERROR".equals(code)
+                        ? Level.WARNING : Level.INFO;
+
+                LOGGER.log(
+                        level,
+                        "Đã trả ERROR: phiên={0}, mã={1}",
+                        new Object[]{sessionId, code}
+                );
+            }
+
+            default -> {
+                // Không ghi log nội dung tin nhắn và lịch sử.
+            }
+        }
+    }
+
     private void rejectAndClose(String message, Thread writerThread) {
+
+        LOGGER.warning(
+                "Từ chối thông điệp của phiên "
+                + sessionId + ": " + message
+        );
 
         boolean queued = enqueue(
                 Protocol.error(null, "BAD_REQUEST", message),
@@ -287,7 +338,12 @@ public class ClientHandler implements Runnable, ClientSession {
             try {
                 socket.close();
 
-            } catch (IOException ignored) {
+            } catch (IOException ex) {
+                LOGGER.log(
+                        Level.WARNING,
+                        "Không thể đóng Socket của phiên: " + sessionId,
+                        ex
+                );
             }
         }
     }

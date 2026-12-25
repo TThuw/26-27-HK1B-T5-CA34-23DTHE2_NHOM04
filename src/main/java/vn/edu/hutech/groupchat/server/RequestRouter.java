@@ -168,8 +168,15 @@ public class RequestRouter {
         } finally {
             String nickname = session.nickname();
 
-            if (nickname != null) {
-                userManager.remove(nickname, session);
+            if (nickname != null
+                    && userManager.remove(nickname, session)) {
+
+                LOGGER.info(
+                        "Đã giải phóng nickname: "
+                        + nickname
+                        + " - phiên: "
+                        + session.sessionId()
+                );
             }
         }
     }
