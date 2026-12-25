@@ -212,6 +212,98 @@ class RoomFlowTest {
         assertTrue(store.loadHistory(2).isEmpty());
     }
 
+    private static void assertChange(Client observer, String event, String actor, String... names) {
+        JsonObject change = room(1);
+        change.addProperty("event", event);
+        change.addProperty("nickname", actor);
+        JsonObject members = room(1);
+        members.add("members", Protocol.GSON.toJsonTree(names));
+        assertEquals(List.of(Protocol.event("ROOM_EVENT", change),
+                Protocol.event("MEMBERS", members)), observer.inbox);
+        observer.inbox.clear();
+    }
+
+    @Test
+    void listsOnlyCurrentMembersAndRejectsOutsiders() {
+        create("Java");
+        create("DB");
+        call(b, "JOIN_ROOM", room(1));
+        call(a, "JOIN_ROOM", room(1));
+        b.inbox.clear();
+        WireMessage members = call(a, "LIST_MEMBERS", room(1));
+        assertEquals("MEMBERS", members.type());
+        assertEquals(1, members.data().get("roomId").getAsLong());
+        assertEquals(Protocol.GSON.toJsonTree(List.of("An", "Bình")), members.data().get("members"));
+        error("BAD_REQUEST", call(a, "LIST_MEMBERS", new JsonObject()));
+        error("NOT_IN_ROOM", call(a, "LIST_MEMBERS", room(2)));
+        error("ALREADY_IN_ROOM", call(a, "JOIN_ROOM", room(1)));
+        assertTrue(b.inbox.isEmpty());
+        call(a, "LEAVE_ROOM", room(1));
+        assertChange(b, "LEFT", "An", "Bình");
+        error("NOT_IN_ROOM", call(a, "LIST_MEMBERS", room(1)));
+        error("NOT_IN_ROOM", call(a, "GET_HISTORY", room(1)));
+        assertTrue(b.inbox.isEmpty());
+    }
+
+    @Test
+    void joinAndLeaveNotifyOnlyOtherMembersInOrder() {
+        Client other = new Client("Chi");
+        create("Java");
+        create("DB");
+        call(other, "JOIN_ROOM", room(2));
+        call(a, "JOIN_ROOM", room(1));
+        other.inbox.clear();
+        a.inbox.clear();
+        call(b, "JOIN_ROOM", room(1));
+        assertEquals(List.of("JOIN_OK", "HISTORY"), b.inbox.stream().map(WireMessage::type).toList());
+        assertChange(a, "JOINED", "Bình", "An", "Bình");
+        b.inbox.clear();
+        assertEquals("LEAVE_OK", call(b, "LEAVE_ROOM", room(1)).type());
+        manager.disconnect(b);
+        assertEquals(1, b.inbox.size());
+        assertChange(a, "LEFT", "Bình", "An");
+        assertTrue(other.inbox.isEmpty());
+    }
+
+    @Test
+    void disconnectNotifiesOnceAndPreservesHistory() throws SQLException {
+        Client other = new Client("Chi");
+        create("Java");
+        create("DB");
+        call(other, "JOIN_ROOM", room(2));
+        call(a, "JOIN_ROOM", room(1));
+        call(b, "JOIN_ROOM", room(1));
+        WireMessage sent = call(b, "SEND_MESSAGE", message(1, "Chào"));
+        a.inbox.clear();
+        b.inbox.clear();
+        other.inbox.clear();
+        manager.disconnect(b);
+        manager.disconnect(b);
+        assertChange(a, "DISCONNECTED", "Bình", "An");
+        manager.disconnect(a);
+        assertTrue(a.inbox.isEmpty());
+        assertTrue(b.inbox.isEmpty());
+        assertTrue(other.inbox.isEmpty());
+        assertEquals(new RoomInfo(1, "Java", 0), manager.snapshot().getFirst());
+        assertEquals(sent.data(), Protocol.GSON.toJsonTree(store.loadHistory(1).getFirst()));
+    }
+
+    @Test
+    void failedHistoryEnqueueDoesNotAnnounceJoin() {
+        create("Java");
+        call(a, "JOIN_ROOM", room(1));
+        a.inbox.clear();
+        ClientSession closing = new ClientSession() {
+            public String sessionId() { return "closing"; }
+            public String nickname() { return "Chi"; }
+            public boolean send(WireMessage message) { return !"HISTORY".equals(message.type()); }
+        };
+        manager.handle(closing, Protocol.request("JOIN_ROOM", room(1)));
+        assertEquals(1, manager.snapshot().getFirst().memberCount());
+        manager.disconnect(closing);
+        assertTrue(a.inbox.isEmpty());
+    }
+
     @Test
     void failedSaveDoesNotBroadcast(@TempDir Path dir) throws SQLException {
         create("Java");
