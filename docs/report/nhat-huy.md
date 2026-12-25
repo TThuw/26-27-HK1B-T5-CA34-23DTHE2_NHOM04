@@ -63,11 +63,11 @@ Hai nhánh tách riêng từ `main`. Lượt ghép cục bộ dùng hai tệp m�
 
 **Hình 1. NH04 trên NetBeans, 53 bài đạt.** [Xem PR #40](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/pull/40)
 
-![NetBeans chạy NH04 với 11 bài RoomFlowTest và 53 bài toàn dự án](https://github.com/user-attachments/assets/3398e2f4-b7d4-4026-bbe5-2e127673df74)
+![NetBeans chạy NH04 với 11 bài RoomFlowTest và 53 bài toàn dự án](https://github.com/user-attachments/assets/0e610d59-dc2a-4ff7-97cc-2451602c8129)
 
 **Hình 2. NH05 trên NetBeans, 55 bài đạt.** [Xem PR #41](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/pull/41)
 
-![NetBeans chạy NH05 với 6 bài RoomConcurrencyTest và 55 bài toàn dự án](https://github.com/user-attachments/assets/99dec68a-a478-428d-9c06-c4ce08ec383b)
+![NetBeans chạy NH05 với 6 bài RoomConcurrencyTest và 55 bài toàn dự án](https://github.com/user-attachments/assets/b5b47171-ff9d-4be8-b269-5528ac4f2bc4)
 
 ## 5. Khó khăn và giới hạn
 
