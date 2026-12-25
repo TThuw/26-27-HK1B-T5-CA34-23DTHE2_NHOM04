@@ -287,6 +287,35 @@ class ChatServerLoginTest {
         }
     }
 
+    @Test
+    void serverShutdownReleasesActiveClients() throws Exception {
+
+        try (TestClient first = new TestClient(server.port());
+             TestClient second = new TestClient(server.port())) {
+
+            assertEquals("LOGIN_OK",
+                    first.login("Shutdown-A").type());
+
+            assertEquals("LOGIN_OK",
+                    second.login("Shutdown-B").type());
+
+            server.close();
+
+            assertTrue(server.isTerminated(),
+                    "Server chưa giải phóng toàn bộ luồng Client");
+
+            assertNull(first.reader.readLine());
+            assertNull(second.reader.readLine());
+
+            serverThread.join(3000);
+
+            assertFalse(serverThread.isAlive());
+
+            // Đóng Server lần nữa không được phát sinh lỗi.
+            assertDoesNotThrow(() -> server.close());
+        }
+    }
+
     private static void assertError(
             WireMessage response, String expectedCode) {
 

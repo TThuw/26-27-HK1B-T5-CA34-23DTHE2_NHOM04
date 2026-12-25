@@ -1,5 +1,6 @@
 package vn.edu.hutech.groupchat.server;
 
+import java.util.concurrent.TimeUnit;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
@@ -117,27 +118,62 @@ public class ChatServer {
         }
     }
 
-    synchronized void close() {
-        if (closed) {
-            return;
-        }
+    void close() {
+        synchronized (this) {
+            if (closed) {
+                return;
+            }
 
-        closed = true;
+            closed = true;
+
+            try {
+                serverSocket.close();
+            } catch (IOException ex) {
+                LOGGER.log(Level.WARNING,
+                        "Không thể đóng ServerSocket", ex);
+            }
+
+            for (ClientHandler handler : activeClients) {
+                handler.closeConnection();
+            }
+
+            executor.shutdown();
+        }
 
         try {
-            serverSocket.close();
-        } catch (IOException ex) {
-            LOGGER.log(Level.WARNING,
-                    "Không thể đóng ServerSocket", ex);
+            if (!executor.awaitTermination(5, TimeUnit.SECONDS)) {
+                LOGGER.warning(
+                        "Các luồng Client chưa kết thúc, tiến hành dừng cưỡng chế"
+                );
+
+                executor.shutdownNow();
+
+                if (!executor.awaitTermination(2, TimeUnit.SECONDS)) {
+                    LOGGER.warning(
+                            "Server đã ngừng nhận kết nối nhưng vẫn còn luồng chưa kết thúc"
+                    );
+                    return;
+                }
+            }
+
+            LOGGER.info("TCP Server đã dừng");
+
+        } catch (InterruptedException ex) {
+            executor.shutdownNow();
+            Thread.currentThread().interrupt();
+
+            LOGGER.log(
+                    Level.WARNING,
+                    "Quá trình chờ dừng Server bị gián đoạn",
+                    ex
+            );
         }
+    }
 
-        for (ClientHandler handler : activeClients) {
-            handler.closeConnection();
-        }
-
-        executor.shutdownNow();
-
-        LOGGER.info("TCP Server đã dừng");
+    boolean isTerminated() {
+        return serverSocket.isClosed()
+                && executor.isTerminated()
+                && activeClients.isEmpty();
     }
 
     private static void configureConsoleEncoding() {
