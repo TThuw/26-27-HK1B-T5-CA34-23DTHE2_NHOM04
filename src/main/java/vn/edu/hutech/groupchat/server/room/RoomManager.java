@@ -79,7 +79,7 @@ public class RoomManager {
                     session.send(Protocol.response("ROOM_LIST", id, result));
                 }
                 case "CREATE_ROOM" -> create(session, id, text(data, "roomName"));
-                case "JOIN_ROOM", "LEAVE_ROOM", "SEND_MESSAGE", "GET_HISTORY" ->
+                case "JOIN_ROOM", "LEAVE_ROOM", "SEND_MESSAGE", "GET_HISTORY", "LIST_MEMBERS" ->
                         handleRoomRequest(session, request);
                 default -> session.send(Protocol.error(id, "BAD_REQUEST", "Lệnh không hợp lệ"));
             }
@@ -138,7 +138,9 @@ public class RoomManager {
                 JsonObject result = new JsonObject();
                 result.addProperty("roomId", roomId);
                 session.send(Protocol.response("LEAVE_OK", id, result));
+                notifyMembers(room, "LEFT", session);
             }
+            case "LIST_MEMBERS" -> session.send(Protocol.response("MEMBERS", id, members(room)));
             case "GET_HISTORY" -> sendHistory(session, id, roomId, messages.loadHistory(roomId));
             case "SEND_MESSAGE" -> {
                 String content = text(request.data(), "content");
@@ -165,6 +167,13 @@ public class RoomManager {
         }
     }
 
+    private static JsonObject members(ChatRoom room) {
+        JsonObject data = new JsonObject();
+        data.addProperty("roomId", room.snapshot().roomId());
+        data.add("members", Protocol.GSON.toJsonTree(room.nicknames()));
+        return data;
+    }
+
     private void join(ClientSession session, String id, long roomId) throws SQLException {
         ChatRoom room = byId.get(roomId);
         if (room == null) {
@@ -181,17 +190,34 @@ public class RoomManager {
             session.send(Protocol.error(id, "ALREADY_IN_ROOM", "Phiên đã ở trong phòng"));
             return;
         }
-        JsonObject result = new JsonObject();
-        result.addProperty("roomId", roomId);
+        JsonObject result = members(room);
         result.addProperty("roomName", room.snapshot().roomName());
-        result.add("members", Protocol.GSON.toJsonTree(room.nicknames()));
-        if (session.send(Protocol.response("JOIN_OK", id, result))) {
-            sendHistory(session, id, roomId, history);
+        if (!session.send(Protocol.response("JOIN_OK", id, result))
+                || !sendHistory(session, id, roomId, history)) {
+            // The session closed or its queue filled before the join completed.
+            detach(session, roomId);
+            return;
+        }
+        notifyMembers(room, "JOINED", session);
+    }
+
+    // RoomManager holds the lock while enqueueing each event and its matching snapshot.
+    private static void notifyMembers(ChatRoom room, String event, ClientSession actor) {
+        JsonObject data = new JsonObject();
+        data.addProperty("roomId", room.snapshot().roomId());
+        data.addProperty("event", event);
+        data.addProperty("nickname", actor.nickname());
+        WireMessage change = Protocol.event("ROOM_EVENT", data);
+        WireMessage update = Protocol.event("MEMBERS", members(room));
+        for (ClientSession recipient : room.recipients()) {
+            if (recipient != actor && recipient.send(change)) {
+                recipient.send(update);
+            }
         }
     }
 
     // SqliteStore returns messages ordered by ascending id.
-    private static void sendHistory(ClientSession session, String id, long roomId,
+    private static boolean sendHistory(ClientSession session, String id, long roomId,
                                     List<ChatMessage> history) {
         final int batchSize = 100;
         int start = 0;
@@ -203,16 +229,17 @@ public class RoomManager {
             batch.addProperty("done", end == history.size());
             batch.add("messages", Protocol.GSON.toJsonTree(history.subList(start, end)));
             if (!session.send(Protocol.response("HISTORY", id, batch))) {
-                return;
+                return false;
             }
             start = end;
         } while (start < history.size());
+        return true;
     }
 
     public synchronized void disconnect(ClientSession session) {
         Long roomId = roomBySession.get(session.sessionId());
-        if (roomId != null) {
-            detach(session, roomId);
+        if (roomId != null && detach(session, roomId)) {
+            notifyMembers(byId.get(roomId), "DISCONNECTED", session);
         }
     }
 }
