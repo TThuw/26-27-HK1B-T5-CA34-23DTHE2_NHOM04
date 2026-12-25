@@ -79,7 +79,7 @@ public class RoomManager {
                     session.send(Protocol.response("ROOM_LIST", id, result));
                 }
                 case "CREATE_ROOM" -> create(session, id, text(data, "roomName"));
-                case "JOIN_ROOM", "LEAVE_ROOM", "SEND_MESSAGE", "GET_HISTORY" ->
+                case "JOIN_ROOM", "LEAVE_ROOM", "SEND_MESSAGE", "GET_HISTORY", "LIST_MEMBERS" ->
                         handleRoomRequest(session, request);
                 default -> session.send(Protocol.error(id, "BAD_REQUEST", "Lệnh không hợp lệ"));
             }
@@ -139,6 +139,7 @@ public class RoomManager {
                 result.addProperty("roomId", roomId);
                 session.send(Protocol.response("LEAVE_OK", id, result));
             }
+            case "LIST_MEMBERS" -> session.send(Protocol.response("MEMBERS", id, members(room)));
             case "GET_HISTORY" -> sendHistory(session, id, roomId, messages.loadHistory(roomId));
             case "SEND_MESSAGE" -> {
                 String content = text(request.data(), "content");
@@ -165,6 +166,13 @@ public class RoomManager {
         }
     }
 
+    private static JsonObject members(ChatRoom room) {
+        JsonObject data = new JsonObject();
+        data.addProperty("roomId", room.snapshot().roomId());
+        data.add("members", Protocol.GSON.toJsonTree(room.nicknames()));
+        return data;
+    }
+
     private void join(ClientSession session, String id, long roomId) throws SQLException {
         ChatRoom room = byId.get(roomId);
         if (room == null) {
@@ -181,10 +189,8 @@ public class RoomManager {
             session.send(Protocol.error(id, "ALREADY_IN_ROOM", "Phiên đã ở trong phòng"));
             return;
         }
-        JsonObject result = new JsonObject();
-        result.addProperty("roomId", roomId);
+        JsonObject result = members(room);
         result.addProperty("roomName", room.snapshot().roomName());
-        result.add("members", Protocol.GSON.toJsonTree(room.nicknames()));
         if (session.send(Protocol.response("JOIN_OK", id, result))) {
             sendHistory(session, id, roomId, history);
         }
