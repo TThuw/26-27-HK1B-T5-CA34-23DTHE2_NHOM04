@@ -94,6 +94,34 @@ class ChatUiTest {
         });
     }
 
+    @Test void historyAndLiveMessagesStayInIdOrder() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            ChatPanel panel = new ChatPanel();
+            panel.beginHistory();
+            panel.appendMessage(message(3, 2, "Tin thứ ba"));
+            panel.appendSystemEvent("JOINED", "Bob");
+            panel.appendMessage(message(1, 2, "Tin thứ nhất"));
+            panel.appendMessage(message(2, 2, "Tin thứ hai"));
+            panel.appendMessage(message(2, 2, "Không được lặp"));
+            String actual = transcript(panel);
+            assertTrue(actual.indexOf("Tin thứ nhất") < actual.indexOf("Tin thứ hai"));
+            assertTrue(actual.indexOf("Tin thứ hai") < actual.indexOf("Tin thứ ba"));
+            assertFalse(actual.contains("Không được lặp"));
+            assertTrue(actual.contains("Bob"));
+        });
+    }
+
+    @Test void unicodeSenderContentAndLocalTimeAreAccurate() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            ChatPanel panel = new ChatPanel();
+            ChatMessage item = new ChatMessage(1, 2, "Nguyễn Hoàng Huy", "Tiếng Việt: xin chào!", "2026-12-22T13:00:00Z");
+            panel.appendMessage(item);
+            String local = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss")
+                    .withZone(java.time.ZoneId.systemDefault()).format(java.time.Instant.parse(item.timestamp()));
+            assertEquals("[" + local + "] Nguyễn Hoàng Huy: Tiếng Việt: xin chào!" + System.lineSeparator(), transcript(panel));
+        });
+    }
+
     private static final class MockController extends ClientController {
         String sent;
         boolean left;
