@@ -316,6 +316,117 @@ class ChatServerLoginTest {
         }
     }
 
+    @Test
+    void abruptDisconnectReleasesNicknameAndRoomMembership()
+            throws Exception {
+
+        try (TestClient lost = new TestClient(server.port());
+             TestClient observer = new TestClient(server.port());
+             TestClient replacement = new TestClient(server.port())) {
+
+            assertEquals("LOGIN_OK",
+                    lost.login("MT04-Lost").type());
+
+            assertEquals("LOGIN_OK",
+                    observer.login("MT04-Observer").type());
+
+            // Tạo phòng.
+            JsonObject createData = new JsonObject();
+            createData.addProperty("roomName", "MT04-Cleanup");
+
+            WireMessage created = lost.exchange(
+                    Protocol.request("CREATE_ROOM", createData)
+            );
+
+            assertEquals("CREATE_OK", created.type());
+
+            long roomId = created.data()
+                    .get("roomId").getAsLong();
+
+            // Client tham gia phòng.
+            JsonObject roomData = new JsonObject();
+            roomData.addProperty("roomId", roomId);
+
+            WireMessage joinRequest =
+                    Protocol.request("JOIN_ROOM", roomData);
+
+            assertEquals("JOIN_OK",
+                    lost.exchange(joinRequest).type());
+
+            WireMessage history = lost.receive();
+
+            assertEquals("HISTORY", history.type());
+            assertEquals(joinRequest.requestId(), history.requestId());
+            assertTrue(history.data().get("done").getAsBoolean());
+
+            // Xác nhận phòng có một thành viên.
+            assertEquals(1, roomMemberCount(observer, roomId));
+
+            // Mô phỏng đóng TCP đột ngột.
+            lost.socket.setSoLinger(true, 0);
+            lost.socket.close();
+
+            // Chờ Server xử lý cleanup.
+            long deadline = System.nanoTime()
+                    + 5_000_000_000L;
+
+            while (roomMemberCount(observer, roomId) != 0
+                    && System.nanoTime() < deadline) {
+                Thread.sleep(25);
+            }
+
+            assertEquals(0, roomMemberCount(observer, roomId),
+                    "Thành viên chưa được xóa khỏi phòng");
+
+            // Kiểm tra nickname đã được giải phóng.
+            deadline = System.nanoTime() + 5_000_000_000L;
+
+            WireMessage result;
+
+            do {
+                result = replacement.login("MT04-Lost");
+
+                if ("LOGIN_OK".equals(result.type())) {
+                    break;
+                }
+
+                assertError(result, "NICKNAME_TAKEN");
+                Thread.sleep(25);
+
+            } while (System.nanoTime() < deadline);
+
+            assertEquals("LOGIN_OK", result.type(),
+                    "Nickname chưa được giải phóng");
+
+            // Client còn lại vẫn sử dụng Server bình thường.
+            WireMessage rooms = observer.exchange(
+                    Protocol.request("LIST_ROOMS", new JsonObject())
+            );
+
+            assertEquals("ROOM_LIST", rooms.type());
+        }
+    }
+
+    private static int roomMemberCount(
+            TestClient client, long roomId) throws IOException {
+
+        WireMessage response = client.exchange(
+                Protocol.request("LIST_ROOMS", new JsonObject())
+        );
+
+        assertEquals("ROOM_LIST", response.type());
+
+        for (var element : response.data().getAsJsonArray("rooms")) {
+            JsonObject room = element.getAsJsonObject();
+
+            if (room.get("roomId").getAsLong() == roomId) {
+                return room.get("memberCount").getAsInt();
+            }
+        }
+
+        return fail("Không tìm thấy phòng cần kiểm tra");
+    }
+
     private static void assertError(
             WireMessage response, String expectedCode) {
 
