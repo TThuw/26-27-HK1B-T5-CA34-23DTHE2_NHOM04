@@ -118,6 +118,7 @@ Nguồn: Hh05HistoryRepeatTest, Hh05RepeatedChatUiTest, Hh05DisconnectUiTest. Ne
 - HH04 [Issue #17](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/issues/17), [PR #45 và ảnh NetBeans 60/60](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/pull/45).
   ![HH04 tích hợp 60/60](https://github.com/user-attachments/assets/89c7bc1e-3109-440d-a0b5-39ad71b97f21)
 - HH05 [Issue #21](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/issues/21). Ảnh NetBeans thật 60/60 và 67/67 lưu riêng: HH05-NetBeans-60PASS-20261226.png và HH05-FULL-QA-NetBeans-67PASS-20261226.png; sẽ đính PR HH05 khi mở.
+  ![HH05 NetBeans 67/67](https://github.com/user-attachments/assets/698cf33a-39e0-445b-b171-60cedf23d017)
 - AT04 [Ảnh kiểm thử độc lập #43](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/pull/43#issuecomment-8074869604).
 
 ## 6. Giới hạn, hướng hoàn thiện
