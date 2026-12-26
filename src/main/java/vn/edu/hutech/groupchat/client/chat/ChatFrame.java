@@ -21,7 +21,7 @@ public class ChatFrame extends JFrame {
     private final JButton reload = new JButton("Tải lại lịch sử");
     private final JButton leave = new JButton("Rời phòng");
     private final JLabel status = new JLabel();
-    private final DefaultListModel<String> members = new DefaultListModel<>();
+    private final MemberListPanel memberPanel = new MemberListPanel();
 
     public ChatFrame(ClientController controller, long roomId,
                      String roomName, String nickname) {
@@ -37,12 +37,6 @@ public class ChatFrame extends JFrame {
         actions.add(leave);
         top.add(actions, BorderLayout.EAST);
 
-        // Minimal member snapshot for JOIN_OK; HH04 owns MemberListPanel internals.
-        MemberListPanel memberPanel = new MemberListPanel();
-        memberPanel.setLayout(new BorderLayout());
-        memberPanel.setBorder(BorderFactory.createTitledBorder("Thành viên"));
-        memberPanel.add(new JScrollPane(new JList<>(members)), BorderLayout.CENTER);
-        memberPanel.setPreferredSize(new Dimension(155, 0));
 
         JPanel composer = new JPanel(new BorderLayout(8, 4));
         composer.add(input, BorderLayout.CENTER);
@@ -104,8 +98,7 @@ public class ChatFrame extends JFrame {
     }
 
     public void replaceMembers(List<String> snapshot) {
-        members.clear();
-        if (snapshot != null) snapshot.forEach(members::addElement);
+        memberPanel.replaceMembers(snapshot);
     }
 
     public void appendSystemEvent(String event, String nickname) {
