@@ -1,7 +1,7 @@
 # HH06 – BÁO CÁO CÁ NHÂN SQLITE VÀ CHAT UI
-**Môn:** Lập trình mạng máy tính | Nhóm 04  
-**Sinh viên:** Nguyễn Hoàng Huy – 2380612877  
-**Phạm vi:** SQLite, lịch sử tin nhắn và giao diện phòng chat  
+**Môn:** Lập trình mạng máy tính | Nhóm 04
+**Sinh viên:** Nguyễn Hoàng Huy – 2380612877
+**Phạm vi:** SQLite, lịch sử tin nhắn và giao diện phòng chat
 **Cập nhật:** 26/12/2026 (23:24 VN). Bản báo cáo chờ Huy kiểm tra và xác nhận; số liệu có nguồn, không tính các module chưa merge là đã nghiệm thu.
 
 ## 1. Mục tiêu và phân công
