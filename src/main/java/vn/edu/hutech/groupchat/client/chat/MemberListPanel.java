@@ -2,6 +2,7 @@ package vn.edu.hutech.groupchat.client.chat;
 
 import java.awt.BorderLayout;
 import java.awt.Dimension;
+import java.awt.Color;
 import java.util.List;
 import javax.swing.BorderFactory;
 import javax.swing.DefaultListModel;
@@ -18,11 +19,14 @@ public class MemberListPanel extends JPanel {
     public MemberListPanel() {
         super(new BorderLayout(4, 4));
         setName("memberListPanel");
+        setBackground(Color.WHITE);
         setBorder(BorderFactory.createTitledBorder("Thành viên"));
         setPreferredSize(new Dimension(155, 0));
 
         JList<String> list = new JList<>(members);
         list.setName("roomMembers");
+        list.setForeground(new Color(0x17283F));
+        count.setForeground(new Color(0x54647A));
         list.getAccessibleContext().setAccessibleName("Danh sách thành viên phòng");
         count.setName("memberCount");
         count.setLabelFor(list);

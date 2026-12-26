@@ -2,6 +2,8 @@ package vn.edu.hutech.groupchat.client.chat;
 
 import java.awt.BorderLayout;
 import java.awt.Dimension;
+import java.awt.Color;
+import java.awt.Font;
 import java.awt.FlowLayout;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
@@ -13,6 +15,10 @@ import vn.edu.hutech.groupchat.common.ChatMessage;
 
 public class ChatFrame extends JFrame {
 
+    private static final Color BACKGROUND = new Color(0xF0F3F9);
+    private static final Color NAVY = new Color(0x17283F);
+    private static final Color MUTED = new Color(0x54647A);
+    private static final Color PRIMARY = new Color(0x5352CE);
     private final ClientController controller;
     private final long roomId;
     private final ChatPanel chatPanel;
@@ -36,6 +42,12 @@ public class ChatFrame extends JFrame {
         actions.add(reload);
         actions.add(leave);
         top.add(actions, BorderLayout.EAST);
+        top.setBackground(NAVY);
+        top.setBorder(BorderFactory.createEmptyBorder(8, 10, 8, 10));
+        JLabel heading = (JLabel) top.getComponent(0);
+        heading.setForeground(Color.WHITE);
+        heading.setFont(heading.getFont().deriveFont(Font.BOLD));
+        actions.setOpaque(false);
 
 
         JPanel composer = new JPanel(new BorderLayout(8, 4));
@@ -50,6 +62,19 @@ public class ChatFrame extends JFrame {
         root.add(chatPanel, BorderLayout.CENTER);
         root.add(memberPanel, BorderLayout.EAST);
         root.add(bottom, BorderLayout.SOUTH);
+        root.setBackground(BACKGROUND);
+        bottom.setOpaque(false);
+        composer.setOpaque(false);
+        chatPanel.setBackground(Color.WHITE);
+        status.setForeground(MUTED);
+        send.setBackground(PRIMARY);
+        send.setForeground(Color.WHITE);
+        reload.setBackground(Color.WHITE);
+        leave.setBackground(Color.WHITE);
+        reload.setForeground(NAVY);
+        leave.setForeground(NAVY);
+        input.setBackground(Color.WHITE);
+        input.setForeground(NAVY);
         setContentPane(root);
 
         status.setName("chatStatus");
