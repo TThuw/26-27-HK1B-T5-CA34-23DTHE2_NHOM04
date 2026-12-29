@@ -92,7 +92,7 @@ Cơ chế này giúp giao diện vẫn nhận được sự kiện trong lúc ch
 
 ### 5.1. Đăng nhập
 
-LoginFrame chuẩn bị host mặc định 127.0.0.1, cổng 5000 và nickname. Client kiểm tra host không trống, cổng là số trong khoảng 1–65535, nickname dài 1–24 ký tự và không chứa ký tự điều khiển. Hostname/IP sai có thể phát sinh lỗi kết nối ở tầng Socket; ngày kiểm thử dùng IP không hợp lệ 256.256.256.256. Khi đang kết nối, khóa ô nhập và nút Kết nối. Chỉ khi nhận LOGIN_OK, controller đóng LoginFrame, mở RoomListFrame và gửi LIST_ROOMS.
+LoginFrame chuẩn bị host mặc định 127.0.0.1, cổng 5000 và nickname. Client kiểm tra host không trống, cổng là số trong khoảng 1–65535, nickname dài 1–24 ký tự và không chứa ký tự điều khiển. Hostname/IP sai có thể phát sinh lỗi kết nối ở tầng Socket; ngày kiểm thử dùng IP không hợp lệ 256.256.256.256. Khi đang kết nối, khóa ô nhập và nút Kết nối. Chỉ khi nhận LOGIN_OK, controller đóng LoginFrame và gọi `showLobby()` để mở RoomListFrame trước, rồi gọi `refreshRooms()` gửi LIST_ROOMS. Trong khi chờ, lobby ở trạng thái bận; chỉ khi nhận ROOM_LIST hợp lệ, `handleRoomList()` cập nhật model và gọi `setBusy(false)`, cho phép thao tác với danh sách phòng đã tải xong.
 
 ### 5.2. Lobby và phòng chat
 
@@ -107,9 +107,11 @@ sequenceDiagram
     C->>S: TCP connect, LOGIN
     alt Đăng nhập hợp lệ
         S-->>C: LOGIN_OK
+        C-->>N: Đóng LoginFrame, mở RoomListFrame
         C->>S: LIST_ROOMS
+        C-->>N: Hiển thị trạng thái đang tải, khóa thao tác lobby
         S-->>C: ROOM_LIST
-        C-->>N: Hiển thị lobby
+        C-->>N: Cập nhật danh sách phòng, bỏ trạng thái bận
         N->>C: Chọn phòng và tham gia
         C->>S: JOIN_ROOM
         S-->>C: JOIN_OK
@@ -125,9 +127,11 @@ sequenceDiagram
         N->>C: Rời phòng
         C->>S: LEAVE_ROOM
         S-->>C: LEAVE_OK
+        C-->>N: Đóng ChatFrame, mở lại RoomListFrame
         C->>S: LIST_ROOMS
+        C-->>N: Hiển thị trạng thái đang tải, khóa thao tác lobby
         S-->>C: ROOM_LIST
-        C-->>N: Quay về lobby
+        C-->>N: Cập nhật danh sách phòng, bỏ trạng thái bận
     else Đăng nhập lỗi
         S-->>C: ERROR
         C-->>N: Báo lỗi, cho nhập lại
@@ -158,7 +162,7 @@ Khi EOF, IOException hoặc dữ liệu không hợp lệ làm reader kết thú
 
 ClientController.closeConnection dừng timer, xóa pending, reset nickname/roomId/history và đóng ChatClient. shutdown dispose các cửa sổ đang có; logout tạo lại LoginFrame. Với mất kết nối bất ngờ, handleDisconnect gọi logout, hiển thị thông báo và cho phép người dùng đăng nhập lại bằng kết nối mới. Không có lệnh JSON LOGOUT và không tự reconnect ở nền.
 
-## 7. Kết quả kiểm thử (AT05)
+## 7. Kết quả kiểm thử (AT04, AT05, AT06)
 
 ### 7.1. Kiểm thử tự động
 
@@ -169,10 +173,13 @@ ClientController.closeConnection dừng timer, xóa pending, reset nickname/room
 | Mã nguồn nền AT05, aeb326d | 72 | 0 | 0 | 0 | BUILD SUCCESS |
 | AT05 sau thêm hai test Client | 74 | 0 | 0 | 0 | BUILD SUCCESS |
 | AT05 — reviewer TThuw kiểm thử độc lập | 74 | 0 | 0 | 0 | BUILD SUCCESS |
+| AT06 — Clean and Build trên nhánh báo cáo, 29/12/2026 | 74 | 0 | 0 | 0 | BUILD SUCCESS |
 
 Hai ca AT05 trong At05ClientConnectionTest mô phỏng Server TCP loopback gửi NICKNAME_TAKEN hoặc không trả lời LOGIN, kiểm tra thông báo lỗi, khả năng đóng socket cũ, xử lý tác vụ EDT lúc chờ, đăng nhập lại, tải lobby và logout. Dùng cổng động; test Swing cần môi trường desktop. Không tính ca bị skip là đã pass. Bộ test chung còn có kiểm thử phía Server cho ba kết nối; minh chứng thủ công cá nhân bên dưới tập trung vào hai Client.
 
-AT05: [PR #49](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/pull/49), commit test `ea0c352`, commit tài liệu `567bd8b` và `44bb8a8`. Ngày 29/12/2026, reviewer TThuw đã review mã kiểm thử và kiểm thử độc lập đạt 74/74 PASS, 0 failures, 0 errors, 0 skipped, BUILD SUCCESS. Reviewer đồng thời xác nhận phối hợp kiểm thử hai máy vật lý qua Tailscale: kết nối TCP, gửi nhận tin nhắn, lịch sử và phản hồi UI khi timeout; tài liệu [docs/testing/at05.md](../testing/at05.md) phản ánh đúng phạm vi kiểm thử, phân biệt mạng riêng ảo với LAN vật lý và chỉ cập nhật tài liệu ở commit cuối `44bb8a8` (không thay đổi mã kiểm thử Java ở commit này). PR #49 đã được TThuw Approve và merge vào main tại `4bdaa20`. Số liệu 74 test là kết quả trên AT05 trước merge, có xác nhận độc lập của reviewer; kết quả chạy lại từ main hoặc branch AT06 cần ghi riêng theo lần chạy thực tế.
+AT05: [PR #49](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/pull/49), commit test `ea0c352`, commit tài liệu `567bd8b` và `44bb8a8`. Ngày 29/12/2026, reviewer TThuw đã review mã kiểm thử và kiểm thử độc lập đạt 74/74 PASS, 0 failures, 0 errors, 0 skipped, BUILD SUCCESS. Reviewer đồng thời xác nhận phối hợp kiểm thử hai máy vật lý qua Tailscale: kết nối TCP, gửi nhận tin nhắn, lịch sử và phản hồi UI khi timeout; tài liệu [docs/testing/at05.md](../testing/at05.md) phản ánh đúng phạm vi kiểm thử, phân biệt mạng riêng ảo với LAN vật lý và chỉ cập nhật tài liệu ở commit cuối `44bb8a8` (không thay đổi mã kiểm thử Java ở commit này). PR #49 đã được TThuw Approve và merge vào main tại `4bdaa20`. Số liệu 74 test của AT05 là kết quả trên nhánh AT05 trước merge, có xác nhận độc lập của reviewer.
+
+AT06: ngày 29/12/2026, người thực hiện chạy Clean and Build trên NetBeans tại nhánh `feature/2380602195-issue-24-client-report`, tạo từ main sau khi PR #49 được merge (`4bdaa20`). Kết quả hoàn tất lúc 15:37:14 (UTC+07:00), tổng thời gian 42.100 s: 74/74 PASS, 0 failures, 0 errors, 0 skipped, BUILD SUCCESS. Minh chứng là ảnh Output của lần Clean and Build AT06. Đây là lần kiểm thử hồi quy riêng trên nhánh báo cáo, không dùng lại kết quả AT05 và không cộng hai lần chạy thành tổng số test.
 
 ### 7.2. Kiểm thử thực tế
 
@@ -189,7 +196,7 @@ AT05: [PR #49](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/pull/4
 
 Localhost dùng hai tiến trình Client trên một máy. Ở TC07, thao tác buộc dừng đúng tiến trình Server mô phỏng mất kết nối bất ngờ; không dùng kết quả này để kết luận shutdown an toàn.
 
-Ngày 29/12/2026, hai thiết bị Windows kết nối riêng qua Tailscale, ứng dụng dùng TCP cổng 5000. Lượt tailscale ping hiển thị pong qua relay DERP, độ trễ quan sát khoảng 82–104 ms; ping chứng minh đường mạng Tailscale, không phải tự thân chứng minh gửi nhận chat. Kết quả ứng dụng được xác nhận bởi người thực hiện và reviewer TThuw qua kiểm thử phối hợp, theo nhận xét Approve trên PR #49. Tailscale là mạng riêng ảo qua Internet, không thay thế minh chứng hai máy cùng LAN vật lý; nếu tiêu chí nhóm yêu cầu LAN vật lý thì vẫn cần xác nhận hoặc chạy bổ sung.
+Ngày 29/12/2026, hai thiết bị Windows kết nối riêng qua Tailscale, ứng dụng dùng TCP cổng 5000. Kết quả ứng dụng được xác nhận bởi người thực hiện và reviewer TThuw qua kiểm thử phối hợp, theo nhận xét Approve trên PR #49. Tailscale là mạng riêng ảo qua Internet, không thay thế minh chứng hai máy cùng LAN vật lý; nếu tiêu chí nhóm yêu cầu LAN vật lý thì vẫn cần xác nhận hoặc chạy bổ sung.
 
 Cách chạy lại: mở GroupChat bằng NetBeans, chọn Clean and Build hoặc `mvn clean test` trong thư mục pom.xml. Để chạy riêng AT05 trên branch chứa test: Test File trên At05ClientConnectionTest hoặc `mvn -Dtest=At05ClientConnectionTest test`. Chạy ChatServer.java trên máy Server rồi ClientMain.java ở máy Client, nhập IP và port của Server. Không mở port router công khai.
 
@@ -197,9 +204,9 @@ Cách chạy lại: mở GroupChat bằng NetBeans, chọn Clean and Build hoặ
 
 | Công việc | Minh chứng |
 | --- | --- |
-| AT01 – TCP Client và LoginFrame | [Issue #5](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/issues/5); ClientMain, ChatClient, LoginFrame và ClientController. |
-| AT02 – Lobby, tạo/join phòng | RoomListFrame, ClientController; xem các PR AT01/AT02 trong [danh sách PR của nguyenthu2195](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/pulls?q=is%3Apr+author%3Anguyenthu2195). |
-| AT03 – Tích hợp ChatFrame | [PR #38](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/pull/38). |
+| AT01 – TCP Client và LoginFrame | [Issue #5](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/issues/5) · [PR #30](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/pull/30) — đã merge (`f7c72e9`); ClientMain, ChatClient, LoginFrame và ClientController. |
+| AT02 – Lobby, tạo/join phòng | [Issue #10](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/issues/10) · [PR #33](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/pull/33) — đã merge (`cb0b101`); RoomListFrame, ClientController. |
+| AT03 – Tích hợp ChatFrame | [Issue #11](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/issues/11) · [PR #38](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/pull/38). |
 | AT04 – Logout, events và UI | [Issue #15](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/issues/15) · [PR #43](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/pull/43). |
 | AT05 – Kiểm thử Client | [Issue #20](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/issues/20) · [PR #49](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/pull/49) — Approved, merged (`4bdaa20`). |
 | AT06 – Báo cáo cá nhân | [Issue #24](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/issues/24). |
@@ -209,6 +216,8 @@ Cách chạy lại: mở GroupChat bằng NetBeans, chọn Clean and Build hoặ
 Các hình ảnh minh chứng đã được cung cấp trong
 các Pull Request tương ứng:
 
+- [PR #30 – AT01: TCP Client và đăng nhập](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/pull/30)
+- [PR #33 – AT02: Danh sách phòng](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/pull/33)
 - [PR #38 – AT03: Tích hợp ClientController](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/pull/38)
 - [PR #43 – AT04: Logout, mất kết nối và giao diện Client](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/pull/43)
 - [PR #49 – AT05: Kiểm thử Client localhost/LAN](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/pull/49)
@@ -216,6 +225,8 @@ các Pull Request tương ứng:
 PR #49 đã được reviewer TThuw xác nhận 74/74
 PASS, kiểm thử hai máy qua Tailscale, Approve
 và merge vào main.
+
+Minh chứng kiểm thử riêng AT06: ảnh Output NetBeans ngày 29/12/2026, hoàn tất lúc 15:37:14 (UTC+07:00), Tests run: 74, Failures: 0, Errors: 0, Skipped: 0, BUILD SUCCESS (42.100 s).
 
 Báo cáo sử dụng lại các minh chứng đã có trên
 Pull Request để tránh trùng lặp hình ảnh.
@@ -231,4 +242,4 @@ Pull Request để tránh trùng lặp hình ảnh.
 
 ## 10. Kết luận
 
-Phần Client Core đã thực hiện kết nối TCP, xử lý JSON, điều phối giao diện Swing, quản lý phiên và tích hợp các chức năng chat/phòng với Server. Các bản sửa sau review giúp Client phục hồi khi lỗi đăng nhập, mất kết nối và tải lại lịch sử chưa hoàn thành. Kết quả kiểm thử AT05 đạt 74/74 test, được reviewer kiểm thử độc lập và xác nhận kiểm thử thủ công hai máy qua Tailscale. PR #49 đã được Approve và merge vào main. Báo cáo phản ánh phạm vi đóng góp cá nhân và trạng thái PR tại thời điểm tổng hợp, không thay đổi mã nguồn của nhóm.
+Phần Client Core đã thực hiện kết nối TCP, xử lý JSON, điều phối giao diện Swing, quản lý phiên và tích hợp các chức năng chat/phòng với Server. Các bản sửa sau review giúp Client phục hồi khi lỗi đăng nhập, mất kết nối và tải lại lịch sử chưa hoàn thành. Kết quả kiểm thử AT05 đạt 74/74 test, được reviewer kiểm thử độc lập và xác nhận kiểm thử thủ công hai máy qua Tailscale. PR #49 đã được Approve và merge vào main. Lần Clean and Build riêng trên nhánh AT06 ngày 29/12/2026 cũng đạt 74/74 PASS, không có failure, error hoặc skipped. Báo cáo phản ánh phạm vi đóng góp cá nhân và trạng thái PR tại thời điểm tổng hợp, không thay đổi mã nguồn của nhóm.
