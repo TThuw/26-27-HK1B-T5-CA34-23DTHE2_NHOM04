@@ -1,5 +1,6 @@
 package vn.edu.hutech.groupchat.server;
 
+import vn.edu.hutech.groupchat.common.RoomInfo;
 import java.awt.*;
 import java.nio.file.Path;
 import java.util.concurrent.FutureTask;
@@ -29,7 +30,9 @@ class Hh05DisconnectUiTest {
                 controller.start();
                 controller.connectAndLogin("127.0.0.1", server.port(), "Huy");
             });
-            assertTrue(waitFor(() -> visible(RoomListFrame.class) != null), "Lobby opens");
+            assertTrue(waitFor(() ->
+                roomReady(visible(RoomListFrame.class), roomId)),
+                "Lobby loaded expected room");
             SwingUtilities.invokeAndWait(() -> controller.joinRoom(roomId));
             assertTrue(waitFor(() -> {
                 ChatFrame chat = visible(ChatFrame.class);
@@ -100,6 +103,28 @@ class Hh05DisconnectUiTest {
             if (task.get()) return true;
             Thread.sleep(25);
         } while (System.nanoTime() < end);
+        return false;
+    }
+    private static boolean roomReady(Component c, long roomId) {
+        if (c instanceof JList<?> list && list.isEnabled()) {
+            for (int i = 0; i < list.getModel().getSize(); i++) {
+                Object item = list.getModel().getElementAt(i);
+
+                if (item instanceof RoomInfo room
+                        && room.roomId() == roomId) {
+                    return true;
+                }
+            }
+        }
+
+        if (c instanceof Container box) {
+            for (Component child : box.getComponents()) {
+                if (roomReady(child, roomId)) {
+                    return true;
+                }
+            }
+        }
+
         return false;
     }
 }
