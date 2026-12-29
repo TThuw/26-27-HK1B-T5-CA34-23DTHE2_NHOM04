@@ -2,7 +2,7 @@
 
 **Nguyễn Nhật Huy · 2380600853 · 23DTHE2 · Nhóm 04**
 
-Báo cáo cá nhân NH06 · [Issue #23](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/issues/23) · 25/12/2026
+Báo cáo cá nhân NH06 · [Issue #23](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/issues/23) · 25/12/2026 · Cập nhật ngày 29/12/2026
 
 ## 1. Phạm vi và mô hình dữ liệu
 
@@ -45,7 +45,9 @@ Cách sắp thứ tự này tránh khoảng trống hoặc bản trùng tại ra
 
 ## 4. Kiểm thử và minh chứng
 
-Ngày 25/12/2026, tôi đối chiếu các nhánh trên cùng nền `main` tại `ef1d5fb`. Môi trường chạy gồm Windows, Apache NetBeans IDE 22, JDK 22 và Maven với `release 21`. Chạy **Test** trên project GroupChat (Alt+F6) hoặc `mvn clean test` tại thư mục chứa `pom.xml`. Tổng số bên dưới tính cho toàn dự án trong từng lượt chạy, bao gồm cả bài kiểm thử của các thành viên khác.
+**Nhánh báo cáo NH06.** Tôi chạy **Clean** rồi **Test** trên NetBeans 22. Toàn dự án đạt **49/49** như đã ghi trong [mô tả PR #42](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/pull/42). Nhánh này chỉ bổ sung tài liệu. Các lượt dưới đây dùng những phiên bản mã khác nhau nên số bài kiểm thử cũng khác nhau.
+
+**Các nhánh chức năng ngày 25/12/2026.** Tôi đối chiếu các nhánh trên cùng nền `main` tại `ef1d5fb`. Môi trường chạy gồm Windows, Apache NetBeans IDE 22, JDK 22 và Maven với `release 21`. Chạy **Test** trên project GroupChat (Alt+F6) hoặc `mvn clean test` tại thư mục chứa `pom.xml`. Tổng số bên dưới tính cho toàn dự án trong từng lượt chạy, bao gồm cả bài kiểm thử của các thành viên khác.
 
 | Mã được kiểm tra | Các bài thuộc module phòng | Toàn dự án | Lỗi / thất bại / bỏ qua |
 | --- | --- | ---: | ---: |
@@ -54,6 +56,10 @@ Ngày 25/12/2026, tôi đối chiếu các nhánh trên cùng nền `main` tại
 | Ghép cục bộ NH04 và NH05 | RoomManagerTest 5, RoomFlowTest 11, RoomConcurrencyTest 6 | 59/59 | 0 / 0 / 0 |
 
 Hai nhánh tách riêng từ `main`. Lượt ghép cục bộ dùng hai tệp mã và kiểm thử của NH04 trên nhánh NH05 để kiểm tra tương thích trước khi review. Cả 22 bài của module phòng đều đạt trong lượt này.
+
+**Kiểm thử độc lập NH05 ngày 26/12/2026.** Nguyễn Hoàng Huy kiểm tra riêng nhánh NH05 tại `d908fac` và ghi nhận **55/55** bài đạt. Sau khi ghép NH05 với `main` tại `364b4b6`, Hoàng Huy chạy lại bản ghép cục bộ `a5efab4` trên NetBeans 22 lúc 02:15. Kết quả **59/59 PASS**, gồm 6/6 bài `RoomConcurrencyTest`, không có lỗi, thất bại hay bài bị bỏ qua. Đây là lượt xác minh độc lập cho PR #41, tách biệt với lượt tôi ghép ngày 25/12 và lượt 49/49 của NH06. Xem [nhận xét kiểm thử](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/pull/41#pullrequestreview-6509819556) và [ảnh NetBeans gốc](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/pull/41#issuecomment-8074358219).
+
+Các bài kiểm thử dùng thành phần giả lập (mock) và chạy trên máy cục bộ (localhost). Kết quả chỉ xác nhận các tình huống đã thử trong phạm vi này.
 
 ### Ba tình huống cần đối chiếu
 
@@ -77,12 +83,12 @@ Hai nhánh tách riêng từ `main`. Lượt ghép cục bộ dùng hai tệp m�
 
 ## 6. Đối chiếu công việc trên GitHub
 
-Trạng thái ghi nhận ngày 25/12/2026 tại thời điểm lập báo cáo.
+Đối chiếu ngày 29/12/2026. PR #40 đã được merge vào `main` tại `364b4b6`, PR #41 tại `aeb326d`.
 
 | Phần việc | Issue | Pull Request | Trạng thái |
 | --- | --- | --- | --- |
 | NH01 · Mô hình phòng và thành viên | [#4](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/issues/4) | [#32](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/pull/32) | Đã vào main |
 | NH02 · Tạo, liệt kê, vào và rời phòng | [#8](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/issues/8) | [#35](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/pull/35) | Đã vào main |
 | NH03 · Lưu và phân phối tin | [#9](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/issues/9) | [#36](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/pull/36) | Đã vào main |
-| NH04 · Danh sách thành viên và sự kiện | [#14](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/issues/14) | [#40](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/pull/40) | Chờ review |
-| NH05 · Kiểm thử nhiều phòng và cạnh tranh thao tác | [#19](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/issues/19) | [#41](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/pull/41) | Chờ review |
+| NH04 · Danh sách thành viên và sự kiện | [#14](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/issues/14) | [#40](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/pull/40) | Đã vào main |
+| NH05 · Kiểm thử nhiều phòng và cạnh tranh thao tác | [#19](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/issues/19) | [#41](https://github.com/TThuw/26-27-HK1B-T5-CA34-23DTHE2_NHOM04/pull/41) | Đã vào main |
